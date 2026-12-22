@@ -129,6 +129,9 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         industry: el.industry,
         size: el.size,
         address: el.address,
+        lat: el.lat ?? null,
+        lng: el.lng ?? null,
+        place_source: el.place_source ?? null,
         website: el.website,
         // Saved by the account editor and by approved proposals; drafts and the panel read it.
         what_they_make: el.what_they_make ?? null,

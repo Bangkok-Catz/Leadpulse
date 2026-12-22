@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Company, Contact } from '@/types/crm';
 
 const crm = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
@@ -35,6 +35,11 @@ vi.mock('@/components/CompanyDetail', () => ({
       <button onClick={() => onOpenCompany('c1')}>Open main account</button>
     </div>
   ),
+}));
+type MapProps = { companies: Company[]; onOpen: (id: string) => void; onPlace: (id: string, at: { lat: number; lng: number }) => Promise<void> };
+const map = vi.hoisted(() => ({ props: {} as MapProps }));
+vi.mock('@/components/AccountMap', () => ({
+  default: (props: MapProps) => { map.props = props; return <div data-testid="map">{props.companies.map((c: Company) => c.name).join(', ')}</div>; },
 }));
 vi.mock('@/components/ContactDetail', () => ({
   default: ({ contact }: { contact: Contact }) => <div data-testid="contact-detail">{contact.name}</div>,
@@ -291,5 +296,42 @@ describe('Accounts page', () => {
     render(<AccountsPage />);
     await modal.props.onSave({ name: 'Plain Co', contact_route: null });
     expect(crm.value.createContact).not.toHaveBeenCalled();
+  });
+});
+
+describe('Accounts map', () => {
+  const setup = () => {
+    const refresh = vi.fn(async () => {});
+    crm.value = {
+      companies: [company('c1', 'Sunshine Bakery'), company('c2', 'Haoma', { status: 'active_customer' }), company('c3', 'Gallo')],
+      contacts: [contact('p1', 'Nok', null)], deals: [], loading: false, refresh, createCompany: vi.fn(), createContact: vi.fn(),
+    };
+    render(<AccountsPage />);
+    return { refresh };
+  };
+
+  it('opens on the list, and Map shows the same accounts under the same filters', async () => {
+    setup();
+    expect(rowNames()).toHaveLength(3);
+    fireEvent.click(screen.getByRole('radio', { name: 'Map' }));
+    expect((await screen.findByTestId('map')).textContent).toContain('Haoma');
+    expect(screen.queryAllByRole('button', { name: /^Open account / })).toHaveLength(0);
+    expect(screen.queryByText(/People without an account/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Customers/ }));
+    expect(screen.getByTestId('map').textContent).toBe('Haoma');
+    fireEvent.click(screen.getByRole('radio', { name: 'List' }));
+    expect(rowNames()).toEqual(['Open account Haoma']);
+  });
+
+  it("saves a pin as Pat's, leaves the address alone, and opens accounts from the map", async () => {
+    const { refresh } = setup();
+    fireEvent.click(screen.getByRole('radio', { name: 'Map' }));
+    await screen.findByTestId('map');
+    await act(() => map.props.onPlace('c1', { lat: 13.750001234, lng: 100.550000999 }));
+    expect(profile.updates).toEqual([{ id: 'c1', lat: 13.750001, lng: 100.550001, place_source: 'pat' }]);
+    expect(refresh).toHaveBeenCalled();
+    act(() => map.props.onOpen('c1'));
+    expect(screen.getByTestId('company-detail').textContent).toContain('Sunshine Bakery');
   });
 });

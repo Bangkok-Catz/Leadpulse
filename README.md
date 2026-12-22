@@ -27,7 +27,7 @@ The app is three pages, built around one weekly loop: see who needs you, act, lo
    - **To contact**: Outreach deals with no logged call, email, DM or meeting. Logging the first touch moves a deal onto the board.
    - **Journey**: the board of deals in conversation, with filters, sorts and a "Needs attention" menu (waiting on you, needs review, stalled, missing data).
    - **Parked / Won / Lost / Table**: exits and a searchable table of every deal.
-3. **Accounts** (`/companies`) — companies with their people, contact channels (company routes such as a general LINE or info@ address), activity and customer health.
+3. **Accounts** (`/companies`) — companies with their people, contact channels (company routes such as a general LINE or info@ address), activity and customer health. **Map** shows the same accounts on a street map (MapLibre + OpenFreeMap, OpenStreetMap data): a solid pin is the account's own place (`companies.lat/lng`), a hollow circle means the address only names that area.
 
 From any row or card you can log a touch (call / email / DM / meeting / note), snooze, or move the deal's lane. Every change is logged with **undo**.
 
