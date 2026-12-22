@@ -3,6 +3,8 @@
 // with a button. Loading, sending and saving live in lib/proposals-data.ts; the buttons
 // arrive at app/api/telegram/webhook.
 
+import { CHANNEL_LABEL, channelLink, instagramHandle, type ChannelKey } from './contact-channels.ts';
+import { phoneDigits, routeContact } from './lead-apply.ts';
 import { FIT_THRESHOLD } from './prospectFit.ts';
 
 export type ProposalField = 'website' | 'decision_maker' | 'what_they_make' | 'address' | 'new_company';
@@ -53,6 +55,13 @@ export interface EnrichmentProposal {
     open_check?: string;
     /** why now, from a buying-signal search: "hiring a pastry chef", "opening a second branch" */
     signal?: string | null;
+    /** the shop's own ways in, as its page states them */
+    phone?: string | null;
+    email?: string | null;
+    line?: string | null;
+    instagram?: string | null;
+    /** the buyer Hermes named, and the one direct route published beside their name */
+    qualification?: { person?: string; role?: string; channel?: string; route?: string } | null;
   } | null;
   reject_reason?: RejectReason | null;
   quote_check: 'passed';
@@ -70,7 +79,8 @@ export interface EnrichmentProposal {
  *  - a company field (website, what they make, address) is filled only while it still holds
  *    what the proposal saw, so nothing Pat typed is ever overwritten
  *  - decision_maker creates one new named contact; it never edits an existing one
- *  - new_company creates one prospect company; no deal, no contact */
+ *  - new_company creates one prospect company, a contact for each way in the card carries
+ *    (newLeadContacts) and its Research deal; it never edits an existing contact */
 export const PROPOSAL_FIELDS = {
   website: { kind: 'company_field', table: 'companies', column: 'website', label: 'Website' },
   what_they_make: { kind: 'company_field', table: 'companies', column: 'what_they_make', label: 'What they make' },
@@ -132,6 +142,17 @@ export function displayUrl(url: string): string {
   }
 }
 
+/** What Add does, naming the ways in it saves: "Add creates the account with its phone and email, …". */
+function addLine(proposal: EnrichmentProposal): string {
+  const contacts = newLeadContacts('', proposal);
+  const words = (['phone', 'email', 'line', 'instagram', 'whatsapp'] as ChannelKey[])
+    .filter(key => contacts.some(c => c[key])).map(key => CHANNEL_LABEL[key]);
+  const list = words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0];
+  return list
+    ? `Add creates the account with its ${list}, plus a Research deal, due on the next owner search.`
+    : 'Add creates the account and a Research deal, due on the next owner search.';
+}
+
 /** The Telegram message for one proposal (HTML, every value escaped). */
 export function proposalMessage(proposal: EnrichmentProposal, companyName: string): string {
   const label = PROPOSAL_FIELDS[proposal.field].label;
@@ -172,7 +193,7 @@ export function proposalMessage(proposal: EnrichmentProposal, companyName: strin
     ...(dbd ? [`Check the registered directors: <a href="${escapeHtml(dbd)}">DBD search</a>`] : []),
     ...fit,
     ...(isPerson ? ['Save adds them as a new contact (uncontacted); nothing else changes.'] : []),
-    ...(isNewLead ? ['Add creates the account and a Research deal, due on the next owner search.'] : []),
+    ...(isNewLead ? [addLine(proposal)] : []),
   ];
   return lines.join('\n');
 }
@@ -239,13 +260,15 @@ export function decisionText(
   status: ProposalStatus, note?: string | null, reason?: RejectReason | null, followup?: string | null,
 ): { footer: string; toast: string } {
   switch (status) {
-    case 'applied':
+    case 'applied': {
+      const lost = note?.includes(REACH_NOT_SAVED) ? `\n⚠️ ${REACH_NOT_SAVED}: add them from this card.` : '';
       // A new lead: say when it comes back, so Pat knows it isn't lost.
       if (followup) {
         const day = dayLabel(followup);
-        return { footer: `✅ <b>Added to LeadPulse.</b> Owner search ${day}, then it's on This week.`, toast: `Added · on This week ${day}` };
+        return { footer: `✅ <b>Added to LeadPulse.</b> Owner search ${day}, then it's on This week.${lost}`, toast: lost ? `Added, but ${REACH_NOT_SAVED}` : `Added · on This week ${day}` };
       }
-      return { footer: '✅ <b>Saved to LeadPulse</b>', toast: 'Saved' };
+      return { footer: `✅ <b>Saved to LeadPulse</b>${lost}`, toast: lost ? `Added, but ${REACH_NOT_SAVED}` : 'Saved' };
+    }
     case 'rejected':
       if (note?.startsWith('same as ')) return { footer: `🔗 <b>Linked:</b> ${escapeHtml(note)}`, toast: 'Linked to the account' };
       return reason
@@ -277,6 +300,51 @@ export function nextOwnerSearch(today: string): string {
   const d = utc(today);
   do d.setUTCDate(d.getUTCDate() + 1); while (!OWNER_SEARCH_WEEKDAYS.includes(d.getUTCDay()));
   return d.toISOString().slice(0, 10);
+}
+
+/** In the decision note when the account was saved but its contact was not. */
+export const REACH_NOT_SAVED = 'contact details not saved';
+
+const BUYER_CHANNEL: Record<string, ChannelKey> = { email: 'email', mobile: 'phone', whatsapp: 'whatsapp', line: 'line' };
+
+/**
+ * The contacts an approved new lead starts with, from the ways in its card carries. The buyer
+ * Hermes named is saved as that person; the shop's own phone, email, LINE and Instagram are
+ * one "shop's channel" contact, so the owner search still looks for a person. A value that
+ * is not a phone number or an email address is left out.
+ */
+export function newLeadContacts(companyId: string, proposal: Pick<EnrichmentProposal, 'value' | 'details' | 'reason' | 'source_url' | 'proposed_at'>) {
+  const d = proposal.details ?? {};
+  const name = proposal.value.trim();
+  const text = (v: string | null | undefined) => v?.trim() || null;
+  const phone = (v: string | null | undefined) => (phoneDigits(v).length >= 7 ? text(v) : null);
+  const email = (v: string | null | undefined) => (channelLink('email', v) ? text(v) : null);
+
+  const reach = /^Reach: .+/.exec(proposal.reason ?? '')?.[0];
+  const base = {
+    ...routeContact(companyId, name, { email: null, phone: null, line: null }),
+    instagram: null as string | null,
+    whatsapp: null as string | null,
+    notes: `${reach ? `${reach}\n` : ''}Found ${proposal.proposed_at.slice(0, 10)} in ${proposal.source_url}; approved with the lead.`,
+  };
+
+  const q = d.qualification;
+  const key = BUYER_CHANNEL[q?.channel ?? ''];
+  const route = key === 'email' ? email(q?.route) : key === 'line' ? text(q?.route) : key ? phone(q?.route) : null;
+  const buyer = q?.person?.trim() && q.role?.trim() && route
+    ? { ...base, name: q.person.trim(), job_title: q.role.trim(), identity_quality: 'named' as const, [key]: route }
+    : null;
+
+  // The buyer's own route is theirs, not also the shop's.
+  const theirs = (v: string | null) => buyer && route && v
+    && (v.toLowerCase() === route.toLowerCase() || (phoneDigits(v).length >= 7 && phoneDigits(v) === phoneDigits(route)));
+  const own = (v: string | null) => (theirs(v) ? null : v);
+  const shop = { ...base, phone: own(phone(d.phone)), email: own(email(d.email)), line: own(text(d.line)), instagram: instagramHandle(d.instagram) };
+
+  return [
+    ...(buyer ? [buyer] : []),
+    ...(shop.phone || shop.email || shop.line || shop.instagram ? [shop] : []),
+  ];
 }
 
 export const NEW_LEAD_NEXT_ACTION = 'Find the owner, then send a first message';

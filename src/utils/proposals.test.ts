@@ -112,6 +112,15 @@ describe('profile and new-lead proposals', () => {
     expect(text).not.toContain('Signal');
   });
 
+  it('says which ways in Add will save', () => {
+    const lead = (details: object) => proposalMessage(proposal({
+      field: 'new_company', value: 'Nook Bakery', entity_id: null, company_id: null, source_tier: 'own_site',
+      details: { industry: 'Bakery', ...details },
+    }), 'Nook Bakery');
+    expect(lead({ phone: '02 111 2222', email: 'hi@nook.example', line: '@nook' })).toContain('Add creates the account with its phone, email and LINE, plus a Research deal');
+    expect(lead({ phone: '02 111 2222' })).toContain('Add creates the account with its phone, plus a Research deal');
+  });
+
   it('puts a buying signal right under the lead', () => {
     const lead = proposal({
       field: 'new_company', value: 'Nook Bakery', entity_id: null, company_id: null, source_tier: 'official_listing',

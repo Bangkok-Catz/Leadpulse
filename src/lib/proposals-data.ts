@@ -8,8 +8,10 @@ import { answerTelegramCallback, editTelegramMessage, sendTelegramMessage, type 
 import {
   PROPOSAL_FIELDS,
   PROPOSALS_PER_SEND,
+  REACH_NOT_SAVED,
   isCompanyField,
   decisionText,
+  newLeadContacts,
   newLeadDeal,
   parseProposalCallback,
   proposalButtons,
@@ -234,7 +236,8 @@ async function saveNewContact(db: SupabaseClient, proposal: EnrichmentProposal &
 }
 
 /** new_company: create ONE prospect company from a business a guide named and Laya judged a fit.
- *  No deal, no contact; "what they make" stays empty because a guide is not their own words. */
+ *  Its phone, email and chat IDs are saved as contacts and it starts with a Research deal;
+ *  "what they make" stays empty because a guide is not their own words. */
 async function saveNewCompany(db: SupabaseClient, proposal: EnrichmentProposal): Promise<Decision> {
   const id = proposal.id;
   const d = proposal.details ?? {};
@@ -278,9 +281,24 @@ async function saveNewCompany(db: SupabaseClient, proposal: EnrichmentProposal):
     evidenceRow(proposal, { type: 'company', id: newId, companyId: newId }, 'name', company.name),
   );
 
+  // The ways in the card carries. The account is already saved, so a contact that fails is
+  // reported on the card, not retried as a new account.
+  const contacts = newLeadContacts(newId, proposal);
+  let contactNote = '';
+  let buyerId: string | undefined;
+  if (contacts.length > 0) {
+    await db.from('contacts').insert(contacts);
+    const { data: savedRows } = await db.from('contacts').select('id, name, identity_quality, phone, email, line, instagram, whatsapp').eq('company_id', newId);
+    const saved = (savedRows ?? []) as (Record<string, string | null> & { id: string })[];
+    const matches = contacts.map(c => saved.find(s =>
+      (['name', 'phone', 'email', 'line', 'instagram', 'whatsapp'] as const).every(k => (s[k] ?? null) === c[k])));
+    contactNote = matches.every(Boolean) ? `; contact ${matches.map(m => m!.id).join(', ')}` : `; ${REACH_NOT_SAVED}`;
+    buyerId = matches.find(m => m?.identity_quality === 'named')?.id;
+  }
+
   // Its first step: a Research deal puts it on This week and in Hermes's owner search. The
   // account is already saved, so a failed deal is reported, not retried as a new account.
-  const deal = newLeadDeal(newId, company.name, d.fit_noul, businessDateKey(today()));
+  const deal = { ...newLeadDeal(newId, company.name, d.fit_noul, businessDateKey(today())), contact_ids: buyerId ? [buyerId] : [] };
   const { data: dealRows, error: dealError } = await db.from('deals').insert(deal).select('id');
   const dealId = (dealRows as Array<{ id: string }> | null)?.[0]?.id;
   const { data: dealBack } = dealId && !dealError
@@ -288,7 +306,7 @@ async function saveNewCompany(db: SupabaseClient, proposal: EnrichmentProposal):
     : { data: null };
   const dealOk = (dealBack as { company_id?: string; followup_date?: string } | null)?.company_id === newId
     && (dealBack as { followup_date?: string }).followup_date === deal.followup_date;
-  const note = dealOk ? `company ${newId}; deal ${dealId}` : `company ${newId}; no deal yet: add one from Pipeline`;
+  const note = `company ${newId}; ${dealOk ? `deal ${dealId}` : 'no deal yet: add one from Pipeline'}${contactNote}`;
   await settle(db, id, 'applied', note);
   return { status: 'applied', note, proposal, followup: dealOk ? deal.followup_date : null };
 }

@@ -226,6 +226,57 @@ describe('decideProposal: new lead', () => {
     expect(result.followup).toBe('2026-10-27');
   });
 
+  const lead = () => tables.enrichment_proposals.find(p => p.id === LEAD)!;
+  const withReach = (details: Row, reason: string | null = null) =>
+    Object.assign(lead(), { details: { ...(lead().details as Row), ...details }, reason });
+
+  it("saves the card's phone, email, LINE and Instagram as the shop's channel, not as a person", async () => {
+    withReach({ phone: '02 249 0182', email: 'info@kindkones.example', line: '@kindkones', instagram: '@kind.kones' }, 'Reach: 02 249 0182 · info@kindkones.example\nCall first.');
+    const result = await decideProposal(fakeDb(tables), LEAD, 'save');
+    const added = tables.companies.find(c => c.name === 'Kind Kones Bakery')!;
+    expect(tables.contacts).toEqual([expect.objectContaining({
+      company_id: added.id, name: 'Kind Kones Bakery general contact', identity_quality: 'company_route', status: 'uncontacted',
+      phone: '02 249 0182', email: 'info@kindkones.example', line: '@kindkones', instagram: 'kind.kones', whatsapp: null, job_title: null,
+    })]);
+    expect(String(tables.contacts[0].notes)).toBe('Reach: 02 249 0182 · info@kindkones.example\nFound 2026-10-14 in https://guide.example/vegan-bakeries-bangkok; approved with the lead.');
+    expect(result.note).toBe(`company ${added.id}; deal ${tables.deals[0].id}; contact ${tables.contacts[0].id}`);
+    // The owner search still has to find the person, so the shop's channel is not put on the deal.
+    expect(tables.deals[0].contact_ids).toEqual([]);
+  });
+
+  it("saves the buyer Hermes named under their own name and on the deal, apart from the shop's phone", async () => {
+    withReach({ phone: '02 111 2222', qualification: { person: 'Somchai Dee', role: 'Head chef', channel: 'email', route: 'somchai@kindkones.example' } });
+    await decideProposal(fakeDb(tables), LEAD, 'save');
+    expect(tables.contacts).toEqual([
+      expect.objectContaining({ name: 'Somchai Dee', job_title: 'Head chef', identity_quality: 'named', email: 'somchai@kindkones.example', phone: null }),
+      expect.objectContaining({ identity_quality: 'company_route', phone: '02 111 2222', email: null }),
+    ]);
+    expect(tables.deals[0].contact_ids).toEqual([tables.contacts[0].id]);
+  });
+
+  it("does not repeat the buyer's own mobile as the shop's phone", async () => {
+    withReach({ phone: '+66 81 234 5678', qualification: { person: 'Somchai Dee', role: 'Owner', channel: 'mobile', route: '081-234-5678' } });
+    await decideProposal(fakeDb(tables), LEAD, 'save');
+    expect(tables.contacts).toHaveLength(1);
+    expect(tables.contacts[0]).toMatchObject({ name: 'Somchai Dee', phone: '081-234-5678' });
+  });
+
+  it('leaves out a value that is not a phone number or an email address', async () => {
+    withReach({ phone: 'see page', email: 'contact form' });
+    await decideProposal(fakeDb(tables), LEAD, 'save');
+    expect(tables.contacts ?? []).toHaveLength(0);
+  });
+
+  it('keeps the account and its deal when the contact cannot be saved, and says so on the card', async () => {
+    Object.assign(lead(), { telegram_message_id: 77 });
+    withReach({ phone: '02 249 0182' });
+    const edit = vi.fn(async () => undefined);
+    await decideFromApp(LEAD, 'save', fakeDb(tables, { failInsertsOn: 'contacts' }), { send: vi.fn(), edit, answer: vi.fn() });
+    expect(lead().status).toBe('applied');
+    expect(tables.deals).toHaveLength(1);
+    expect(edit).toHaveBeenCalledWith(77, expect.stringContaining('contact details not saved: add them from this card.'));
+  });
+
   it('keeps the account when the deal cannot be saved, and says so', async () => {
     const result = await decideProposal(fakeDb(tables, { failInsertsOn: 'deals' }), LEAD, 'save');
     expect(result.status).toBe('applied');
