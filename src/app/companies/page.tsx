@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState, useMemo, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { Company, COMPANY_STATUS_LABELS, Contact, Deal } from '@/types/crm';
 import { useCrm } from '@/components/CrmProvider';
@@ -36,9 +37,16 @@ import { addDaysToDateKey, WORKFLOW_LANES } from '@/utils/deal-workflow';
 import { formatBaht } from '@/utils/format';
 import { FOCUS_LABEL, buildAccountStrip, type AccountFocus, type AccountStrip } from '@/utils/accounts-strip';
 import { deriveRetentionDueSignals, existingRetentionReferenceDate } from '@/utils/followup-policy';
-import { ArrowUpDown, Check, ChevronDown, Loader2, Plus, Search, User } from 'lucide-react';
+import type { LngLat } from '@/utils/account-place';
+import { ArrowUpDown, Check, ChevronDown, List, Loader2, Map as MapIcon, Plus, Search, User } from 'lucide-react';
 import clsx from 'clsx';
 import { PageTransition } from '@/components/motion';
+
+// The map library is large, so it downloads only when Pat opens the map.
+const AccountMap = dynamic(() => import('@/components/AccountMap'), {
+  ssr: false,
+  loading: () => <div className="flex h-[58vh] items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-clay-muted" aria-label="Loading the map" /></div>,
+});
 
 const MARKET_FILTERS: { value: MarketFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -171,6 +179,28 @@ function MarketTabs({ value, counts, onChange }: { value: MarketFilter; counts: 
   );
 }
 
+type AccountsView = 'list' | 'map';
+
+/** List or Map: the same accounts, the same filters. */
+function ViewToggle({ value, onChange }: { value: AccountsView; onChange: (next: AccountsView) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Show accounts as" className="flex rounded-lg bg-clay-card p-0.5">
+      {([['list', 'List', List], ['map', 'Map', MapIcon]] as const).map(([view, label, Icon]) => (
+        <button
+          key={view}
+          type="button"
+          role="radio"
+          aria-checked={value === view}
+          onClick={() => onChange(view)}
+          className={clsx('flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium', value === view ? 'bg-clay-ink text-clay-canvas' : 'text-clay-muted')}
+        >
+          <Icon className="h-3.5 w-3.5" aria-hidden="true" />{label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // Suspense boundary for useSearchParams (via useQuerySelection) — see its docs.
 export default function AccountsPage() {
   return (
@@ -223,6 +253,7 @@ function Accounts() {
   const [market, setMarket] = useState<MarketFilter>('all');
   const [focus, setFocus] = useState<AccountFocus | null>(null);
   const [search, setSearch] = useState('');
+  const [view, setView] = useState<AccountsView>('list');
   // Read on the client only; the list renders after the CRM data loads, never on the server.
   const [sort, setSortState] = useState<AccountSort>(() => (typeof window === 'undefined' ? 'name' : savedSort()));
   const setSort = (next: AccountSort) => {
@@ -361,6 +392,12 @@ function Accounts() {
     if (route && created?.id) await createContact(routeContact(created.id, company.name, route));
   };
 
+  // A pin Pat sets on the map. The address stays as it was written.
+  const handlePlace = async (id: string, at: LngLat) => {
+    await crm.updateCompany(id, { lat: Number(at.lat.toFixed(6)), lng: Number(at.lng.toFixed(6)), place_source: 'pat' });
+    await refresh();
+  };
+
   const activeCompany = selectedCompany ? companies.find(c => c.id === selectedCompany) : null;
   const activeContact = selectedContact ? contacts.find(c => c.id === selectedContact) : null;
 
@@ -460,12 +497,15 @@ function Accounts() {
           <h1 className="text-xl md:text-2xl font-semibold text-clay-ink">Accounts</h1>
           <p className="text-xs md:text-sm text-clay-muted mt-0.5">{companies.length} accounts · {peopleCount} people</p>
         </div>
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 px-3 py-2 bg-clay-ink text-clay-canvas text-sm font-medium rounded-lg motion-press"
-        >
-          <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <ViewToggle value={view} onChange={setView} />
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="flex items-center gap-2 px-3 py-2 bg-clay-ink text-clay-canvas text-sm font-medium rounded-lg motion-press"
+          >
+            <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New</span>
+          </button>
+        </div>
       </div>
 
       <div className="flex items-center gap-2 mb-3">
@@ -480,16 +520,18 @@ function Accounts() {
           />
         </div>
         <div className="hidden md:block"><MarketTabs value={market} counts={marketCounts} onChange={setMarket} /></div>
-        <SortMenu value={sort} onChange={setSort} />
+        {view === 'list' && <SortMenu value={sort} onChange={setSort} />}
       </div>
       <div className="mb-3 md:hidden"><MarketTabs value={market} counts={marketCounts} onChange={setMarket} /></div>
 
       <SummaryStrip strip={strip} focus={focus} onFocus={setFocus} />
 
       {/* Pairs that look like one business entered twice; out of the way while searching. */}
-      {!q && <DuplicateReview companies={companies} contacts={contacts} onOpenCompany={setSelectedCompany} />}
+      {view === 'list' && !q && <DuplicateReview companies={companies} contacts={contacts} onOpenCompany={setSelectedCompany} />}
 
-      {sort === 'status' ? (
+      {view === 'map' ? (
+        <AccountMap companies={filtered} onOpen={setSelectedCompany} onPlace={handlePlace} />
+      ) : sort === 'status' ? (
         <div className="space-y-4">
           {Object.entries(groupedByStatus).map(([status, items]) => (
             <div key={status}>
@@ -500,7 +542,7 @@ function Accounts() {
         </div>
       ) : filtered.length > 0 && list(filtered, true)}
 
-      {!focus && peopleWithoutAccount.length > 0 && (
+      {view === 'list' && !focus && peopleWithoutAccount.length > 0 && (
         <section className="mt-6">
           <h3 className="text-sm font-semibold text-clay-ink mb-2">People without an account ({peopleWithoutAccount.length})</h3>
           <div className="divide-y divide-clay-hairline overflow-hidden rounded-xl border border-clay-hairline bg-white dark:bg-clay-card">

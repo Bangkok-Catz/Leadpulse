@@ -22,6 +22,11 @@ export interface Company {
   industry: string | null;
   size: string | null;
   address: string | null;
+  /** the account's own pin on the map (utils/account-place.ts); null = not placed */
+  lat?: number | null;
+  lng?: number | null;
+  /** 'osm' = matched to OpenStreetMap; 'pat' = Pat tapped the map */
+  place_source?: 'osm' | 'pat' | null;
   website: string | null;
   /** what the account makes or sells, in its own words; drafts name it */
   what_they_make?: string | null;
