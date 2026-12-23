@@ -55,12 +55,22 @@ vi.mock('@/lib/growth', () => ({
 const socialRows = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock('@/lib/social', () => ({ getSocialSnapshots: async () => socialRows.rows }));
 
+const seoRows = vi.hoisted(() => ({ rows: [] as unknown[], fail: false }));
+vi.mock('@/lib/seo', () => ({
+  getSeoSnapshots: async () => {
+    if (seoRows.fail) throw new Error('offline');
+    return seoRows.rows;
+  },
+}));
+
 import GrowthPage from './page';
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   socialRows.rows = [];
+  seoRows.rows = [];
+  seoRows.fail = false;
 });
 
 const companies = [
@@ -128,7 +138,7 @@ describe('Growth page', () => {
     expect(screen.getByRole('link', { name: 'Open Big Idea Ventures site' }).getAttribute('href')).toBe('https://bigideaventures.com');
 
     expect(screen.getByRole('heading', { name: /Submitted · 1/ })).toBeTruthy();
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Due soon2', 'Waiting on them1', 'Later0', 'Funding5', 'Social']);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Due soon2', 'Waiting on them1', 'Later0', 'Funding5', 'Social', 'SEO']);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Social' }));
     const channels = screen.getByRole('region', { name: 'Where buyers came from' });
@@ -176,6 +186,77 @@ describe('Growth page', () => {
     const link = await within(card).findByRole('link', { name: /Open Metricool connections/ });
     expect(link.getAttribute('href')).toBe('https://app.metricool.com/brands/connections?blogId=7936170');
     expect(card.textContent).toContain('their numbers arrive here every Monday');
+  });
+
+  const openSeo = () => {
+    seed();
+    render(<GrowthPage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'SEO' }));
+  };
+  const seoRow = (kind: string, period_start: string, period_end: string, payload: unknown) => ({
+    property: 'sc-domain:shop.example', kind, period_start, period_end, payload, fetched_at: '2026-11-02T02:30:00Z',
+  });
+  const noNumbers = seoRow('search', '2026-10-03', '2026-10-30', { days: [], queries: [], pages: [] });
+
+  it('shows which pages Google has and what to fix first on the SEO tab', async () => {
+    const google = (path: string, found: boolean) => ({
+      url: `https://shop.example${path}`,
+      verdict: found ? 'PASS' : 'NEUTRAL',
+      coverage: found ? 'Submitted and indexed' : 'URL is unknown to Google',
+    });
+    seoRows.rows = [
+      seoRow('index', '2026-11-02', '2026-11-02', {
+        pages: [google('/', true), google('/products/salted-butter', false), google('/th/products/salted-butter', true), google('/pages/cafe-one', false)],
+      }),
+      noNumbers,
+    ];
+    openSeo();
+
+    const pages = await screen.findByRole('region', { name: 'Pages in Google' });
+    expect(within(pages).getByRole('img', { name: '2 of 4 pages in Google' })).toBeTruthy();
+    expect(pages.textContent).toContain('shop.example, checked 2 Nov');
+    const rows = within(pages).getAllByTestId('seo-page-row');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('Salted butter, EnglishGoogle hasn’t found this page. The Thai page is in.');
+    expect(within(rows[0]).getByRole('link', { name: 'Open Salted butter, English in Google' }).getAttribute('href')).toMatch(/^https:\/\/search\.google\.com\/search-console/);
+    expect(pages.textContent).toContain('1 more not in Google: Cafe one.');
+    expect(pages.textContent).not.toContain('out of date');
+
+    // No numbers yet is a wait, never a zero.
+    const searches = screen.getByRole('region', { name: 'What people search' });
+    expect(within(searches).getAllByRole('definition').map(d => d.textContent)).toEqual(['–', '–', '–']);
+    expect(searches.textContent).toContain('Waiting for Google’s first numbers.');
+    // Funding's own list isn't on this tab.
+    expect(screen.queryByRole('region', { name: 'Funding milestones' })).toBeNull();
+  });
+
+  it('shows searches once Google has numbers, and says when the check is old', async () => {
+    seoRows.rows = [
+      seoRow('index', '2026-10-19', '2026-10-19', { pages: [{ url: 'https://shop.example/', verdict: 'PASS', coverage: 'Submitted and indexed' }] }),
+      seoRow('search', '2026-10-03', '2026-10-30', {
+        days: [{ date: '2026-10-30', clicks: 12, impressions: 480, position: 9.4 }],
+        queries: [{ query: 'vegan butter bangkok', clicks: 1, impressions: 40, position: 6 }],
+        pages: [],
+      }),
+    ];
+    openSeo();
+
+    const searches = await screen.findByRole('region', { name: 'What people search' });
+    expect(within(searches).getAllByRole('definition').map(d => d.textContent)).toEqual(['12', '480', '9.4']);
+    expect(searches.textContent).toContain('3–30 Oct · from Google Search Console');
+    expect(searches.textContent).toContain('vegan butter bangkok1 click · shown 40 times · place 6.0');
+    const pages = screen.getByRole('region', { name: 'Pages in Google' });
+    expect(pages.textContent).toContain('Google has every page checked.');
+    expect(pages.textContent).toContain('The Monday check hasn’t run since 19 Oct');
+  });
+
+  it('says when SEO has no check yet or didn’t load', async () => {
+    openSeo();
+    expect((await screen.findByRole('region', { name: 'Pages in Google' })).textContent).toContain('No check yet. It runs every Monday morning.');
+    cleanup();
+    seoRows.fail = true;
+    openSeo();
+    await waitFor(() => expect(screen.getByRole('region', { name: 'SEO' }).textContent).toBe('SEO numbers didn’t load.'));
   });
 
   it('marks a due step done by logging it and clearing it', async () => {
