@@ -10,6 +10,7 @@ import { PageTransition } from '@/components/motion';
 import GrowthRow, { focusRing, smallBtn } from '@/components/GrowthRow';
 import GrowthItemModal from '@/components/GrowthItemModal';
 import GrowthLogModal from '@/components/GrowthLogModal';
+import GrowthSeo from '@/components/GrowthSeo';
 import GrowthSocial from '@/components/GrowthSocial';
 import TractionCard from '@/components/TractionCard';
 import { CelebrateProvider, useCelebrate } from '@/components/game/Celebrate';
@@ -33,7 +34,7 @@ import {
   type GrowthTrack,
 } from '@/utils/growth';
 
-type Tab = 'funding' | 'social';
+type Tab = 'funding' | 'social' | 'seo';
 type UpTab = 'due' | 'waiting' | 'later';
 
 const UP_TABS: { id: UpTab; label: string; icon: LucideIcon; empty: string }[] = [
@@ -123,7 +124,7 @@ function Growth() {
       addToast(`${i.name}: ${STAGE_LABELS[i.track][clampStage(i.stage) - 1]}`);
     }
   }, [items, loading, fire, addToast]);
-  const groups = useMemo(() => (tab === 'social' ? [] : groupGrowthItems(items, tab)), [items, tab]);
+  const groups = useMemo(() => (tab === 'funding' ? groupGrowthItems(items, tab) : []), [items, tab]);
 
   const openItem = (item: GrowthItem) => setEditing({ item, track: item.track });
   const addItem = () => setEditing({ item: null, track: 'funding' });
@@ -169,6 +170,7 @@ function Growth() {
   const tabs: { id: Tab; label: string; count: number | null }[] = [
     { id: 'funding', label: 'Funding', count: countTrack(items, 'funding') },
     { id: 'social', label: 'Social', count: null },
+    { id: 'seo', label: 'SEO', count: null },
   ];
   const upRows = comingUp[upTab];
 
@@ -294,6 +296,8 @@ function Growth() {
       <div role="tabpanel" aria-label={tabs.find(t => t.id === tab)?.label}>
         {tab === 'social' ? (
           <GrowthSocial companies={companies} deals={deals} today={today} />
+        ) : tab === 'seo' ? (
+          <GrowthSeo today={today} />
         ) : (
           <>
           {!loading && milestoneCounts.some(Boolean) && <MilestoneSummary labels={STAGE_LABELS.funding} counts={milestoneCounts} title="Funding milestones" />}
