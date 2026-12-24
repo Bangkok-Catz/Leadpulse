@@ -26,7 +26,7 @@ const deal = (id: string, companyId: string): Deal => ({
   created_at: '2026-09-02T00:00:00Z', updated_at: `v-${id}`,
 } as Deal);
 const fit = (noul: number) => ({
-  grades: [{ archetype: 'bakery_patisserie_brands', noul }], best: { archetype: 'bakery_patisserie_brands', noul }, fits: noul >= 0.3, judgedAt: '2026-11-01',
+  grades: [{ type: 'bakery_patisserie_brands', noul }], best: { type: 'bakery_patisserie_brands', noul }, known: noul >= 0.3, fits: noul >= 0.3, judgedAt: '2026-11-01',
 });
 
 describe('the Reach-out sweep', () => {

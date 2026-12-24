@@ -14,7 +14,21 @@
   },
   "fit": {
     "cutoff": 0.3,
-    "_cutoff": "Highest fit Noul >= cutoff is the fit, else no_fit. Chosen with Pat: catches a Thai jay kitchen and a supermarket chain that 0.35 missed. 41/46 across dev and relabelled holdout."
+    "_cutoff": "Highest fit Noul >= cutoff names the business type, else no type. Chosen with Pat: catches a Thai jay kitchen and a supermarket chain that 0.35 missed. 41/46 across dev and relabelled holdout.",
+    "type_cutoffs": {
+      "fine_dining_restaurant": 0.5,
+      "cooking_school": 0.5
+    },
+    "_type_cutoffs": "A type with its own cutoff here needs that much instead. Ordinary kitchens score up to 0.53 on fine dining and mostly under 0.5 on school; real ones score 0.53 and 0.56 up. Set after seeing all the labelled prospects, so not blind-tested. Report: scripts/eval_results/2026-12-24-fit-business-types.md",
+    "buyer_types": [
+      "plant_based_restaurant_cafe",
+      "modern_trade_specialty_retail",
+      "bakery_patisserie_brands",
+      "hotel_resort",
+      "fine_dining_restaurant",
+      "importer_distributor"
+    ],
+    "_buyer_types": "A type listed here is a fit; the other types in the fit set are named but are not a fit. Importers count since 2026-12-24 (Pat). Hermes's propose_leads.py and contact_enrichment.py read this list too."
   },
   "deal": {
     "buyer_response": {

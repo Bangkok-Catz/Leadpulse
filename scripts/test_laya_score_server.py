@@ -439,6 +439,10 @@ console.log(JSON.stringify({
                 'fit_plant_based_restaurant_cafe': {'type': 'noul', 'noul': 0.01, 'confidence': 0.99},
                 'fit_modern_trade_specialty_retail': {'type': 'noul', 'noul': 0.1, 'confidence': 0.9},
                 'fit_bakery_patisserie_brands': {'type': 'noul', 'noul': 0.82, 'confidence': 0.82},
+                'fit_hotel_resort': {'type': 'noul', 'noul': 0.05, 'confidence': 0.95},
+                'fit_fine_dining_restaurant': {'type': 'noul', 'noul': 0.05, 'confidence': 0.95},
+                'fit_importer_distributor': {'type': 'noul', 'noul': 0.05, 'confidence': 0.95},
+                'fit_cooking_school': {'type': 'noul', 'noul': 0.05, 'confidence': 0.95},
             },
             'usage': {'input_tokens': 150, 'output_tokens': 0},
         }
@@ -453,7 +457,9 @@ console.log(JSON.stringify({
             self.assertEqual(status, 200)
             self.assertEqual(set(data), {'answers', 'usage', 'trace'})
             self.assertEqual(set(data['answers']), {
-                'fit_plant_based_restaurant_cafe', 'fit_modern_trade_specialty_retail', 'fit_bakery_patisserie_brands'})
+                'fit_plant_based_restaurant_cafe', 'fit_modern_trade_specialty_retail', 'fit_bakery_patisserie_brands',
+                'fit_hotel_resort', 'fit_fine_dining_restaurant', 'fit_importer_distributor',
+                'fit_cooking_school'})
             self.assertEqual(data['trace']['scored_input'], payload)
             self.agent.predict.assert_called_once_with(payload['state'], payload['questions'])
         finally:

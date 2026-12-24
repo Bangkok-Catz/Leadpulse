@@ -7,6 +7,7 @@
 import type { Company, Contact, Deal, Meeting } from '@/types/crm';
 import * as crm from '@/lib/crm';
 import { answerTelegramCallback, editTelegramButtons, type InlineButton } from '@/lib/telegram';
+import { fitOrders } from '@/utils/account-profile';
 import { businessDateKey } from '@/utils/business-time';
 import { isTouch } from '@/utils/game';
 import { LOGGED_CALLBACK, parseQuickCallback } from '@/utils/game-digest';
@@ -49,7 +50,7 @@ const liveDeps: QuickTapDeps = {
   load: async () => {
     const [deals, companies, contacts, meetings, fits] = await Promise.all([
       crm.getDeals(), crm.getCompanies(), crm.getContacts(), crm.getMeetings(),
-      crm.getCompanyFits().then(rows => new Map([...rows].map(([id, fit]) => [id, fit.best.noul]))).catch(() => new Map<string, number>()),
+      crm.getCompanyFits().then(fitOrders).catch(() => new Map<string, number>()),
     ]);
     return {
       deals: (deals as Deal[]).map(deal => ({ ...deal, contact_ids: deal.contact_ids || [] })),

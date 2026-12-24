@@ -14,6 +14,10 @@ const fitPayload = () => ({
     fit_plant_based_restaurant_cafe: { type: 'noul', noul: 0.01, confidence: 0.99 },
     fit_modern_trade_specialty_retail: { type: 'noul', noul: 0.1, confidence: 0.9 },
     fit_bakery_patisserie_brands: { type: 'noul', noul: 0.82, confidence: 0.82 },
+    fit_hotel_resort: { type: 'noul', noul: 0.05, confidence: 0.95 },
+    fit_fine_dining_restaurant: { type: 'noul', noul: 0.05, confidence: 0.95 },
+    fit_importer_distributor: { type: 'noul', noul: 0.05, confidence: 0.95 },
+    fit_cooking_school: { type: 'noul', noul: 0.05, confidence: 0.95 },
   } as Record<string, Record<string, unknown>>,
   usage: { input_tokens: 150, output_tokens: 0 },
   trace: trace(fitSent),
@@ -22,11 +26,15 @@ const fitPayload = () => ({
 const fit = (payload: unknown) => fitAnswersFromRun(parseLayaScore(payload, fitSent));
 
 describe('parseLayaScore — prospect-fit Nouls', () => {
-  it('accepts a well-formed fit run and returns every archetype\'s Noul', () => {
+  it('accepts a well-formed fit run and returns every type\'s Noul', () => {
     expect(fit(fitPayload())!.support).toEqual({
       plant_based_restaurant_cafe: { noul: 0.01, confidence: 0.99 },
       modern_trade_specialty_retail: { noul: 0.1, confidence: 0.9 },
       bakery_patisserie_brands: { noul: 0.82, confidence: 0.82 },
+      hotel_resort: { noul: 0.05, confidence: 0.95 },
+      fine_dining_restaurant: { noul: 0.05, confidence: 0.95 },
+      importer_distributor: { noul: 0.05, confidence: 0.95 },
+      cooking_school: { noul: 0.05, confidence: 0.95 },
     });
   });
 

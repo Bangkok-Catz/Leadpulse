@@ -111,6 +111,11 @@ against Laya's 189/218 and 48/80 (`scripts/eval_results/2026-11-07-lfm3-deal-que
 So LFM3 now reads deals; Laya keeps the prospect fit set, where LFM3 under-called real CRM
 accounts (hotel pastry kitchens, premium supermarkets) as no fit.
 
+Since 2026-12-24 the `fit` set asks seven questions, not three. Rows saved before that hold three
+answers and still read (`pickFit` treats the four newer types as optional). The input hash covers
+the questions, so the worker judges every prospect again once after the change. The score server
+loads its allowed question sets when it starts: restart it and the worker together.
+
 ```
 worker pass ── LFM3 part: "terminal" set → laya_judgments  (deal-reader lfm3, the default)
             │    buyer_response with the label method, each yes/no question with its own prompt

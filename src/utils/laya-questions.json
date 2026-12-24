@@ -31,6 +31,22 @@
       "type": "noul",
       "instructions": "Is this account a bakery, patisserie, or dessert maker?"
     },
+    "fit_hotel_resort": {
+      "type": "noul",
+      "instructions": "Is this account a hotel or resort?"
+    },
+    "fit_fine_dining_restaurant": {
+      "type": "noul",
+      "instructions": "Is this account a fine-dining restaurant?"
+    },
+    "fit_importer_distributor": {
+      "type": "noul",
+      "instructions": "Is this account an importer, distributor, or wholesaler?"
+    },
+    "fit_cooking_school": {
+      "type": "noul",
+      "instructions": "Is this account a cooking or baking school?"
+    },
     "trial_reported": {
       "type": "noul",
       "instructions": "Does the buyer say they received, are testing, or tested our sample?",
@@ -104,7 +120,11 @@
     "fit": [
       "fit_plant_based_restaurant_cafe",
       "fit_modern_trade_specialty_retail",
-      "fit_bakery_patisserie_brands"
+      "fit_bakery_patisserie_brands",
+      "fit_hotel_resort",
+      "fit_fine_dining_restaurant",
+      "fit_importer_distributor",
+      "fit_cooking_school"
     ]
   }
 }

@@ -11,7 +11,7 @@
 // not the shop's.
 
 import type { Company, Contact, Deal, Meeting } from '../types/crm';
-import { FIT_LABELS, percent, type CompanyFit, type EvidenceRow } from './account-profile.ts';
+import { fitPhrase, type CompanyFit, type EvidenceRow } from './account-profile.ts';
 import { isCompanyRoute } from './contact-identity.ts';
 import { ownChannel } from './contact-channels.ts';
 import { countsTowardUnansweredChase } from './interaction-event.ts';
@@ -120,9 +120,8 @@ function fitLine(company: Company, fit: CompanyFit | null): LeadBrief['fit'] {
   const makes = company.what_they_make?.trim();
   const why = makes ? `Makes ${makes}` : facts.why;
   if (!fit) return { label: 'Not graded yet', fits: null, why };
-  return fit.fits
-    ? { label: `${FIT_LABELS[fit.best.archetype].short} fit ${percent(fit.best.noul)}`, fits: true, why }
-    : { label: `No fit · best ${percent(fit.best.noul)}`, fits: false, why };
+  const phrase = fitPhrase(fit);
+  return { label: phrase[0].toUpperCase() + phrase.slice(1), fits: fit.fits, why };
 }
 
 function advise(input: {

@@ -18,7 +18,7 @@ const nameSource = (contactId: string, value: string): EvidenceRow => ({
   source_tier: 'own_site', quote: `our founder, ${value}`, recorded_at: '2026-11-10T02:00:00Z',
 });
 const fit = (noul: number): CompanyFit => ({
-  grades: [{ archetype: 'bakery_patisserie_brands', noul }], best: { archetype: 'bakery_patisserie_brands', noul }, fits: noul >= 0.3, judgedAt: '2026-11-01',
+  grades: [{ type: 'bakery_patisserie_brands', noul }], best: { type: 'bakery_patisserie_brands', noul }, known: noul >= 0.3, fits: noul >= 0.3, judgedAt: '2026-11-01',
 } as CompanyFit);
 const brief = (over: Partial<Parameters<typeof buildLeadBrief>[0]> = {}) =>
   buildLeadBrief({ deal: deal(), company: company(), contacts: [], meetings: [], today, ...over });

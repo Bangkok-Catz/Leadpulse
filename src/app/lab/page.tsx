@@ -10,7 +10,7 @@
 // Membership is deterministic: three pre-gates (buying evidence, status, institutional
 // identity) decide who is a candidate, and nothing is scored to get there. Archetype
 // fit is a Laya JUDGMENT a human presses for, one candidate at a time or in a batch,
-// against the frozen fit Nouls, one per published archetype.
+// against the frozen fit Nouls, one per business type.
 //
 // The evaluator's own diagnostics (counts of excluded accounts, judgment counts,
 // reconciliation, source attribution) live under "How matching works" at the foot of
@@ -201,7 +201,7 @@ function CandidateDetail({
               <div className="flex flex-wrap gap-2">
                 <Chip>
                   {judgment.archetype_id === 'no_fit'
-                    ? `no archetype reaches ${FIT_THRESHOLD}`
+                    ? `no buyer type at ${FIT_THRESHOLD} or above`
                     : `fit ${judgment.archetype_confidence.toFixed(2)}`}
                 </Chip>
               </div>
@@ -214,7 +214,10 @@ function CandidateDetail({
               </ul>
               <p className="text-clay-body">
                 Each number is a separate yes/no: the probability the name, industry and tags show this
-                archetype. The highest at or above {FIT_THRESHOLD} is the fit; otherwise no_fit.
+                business type. The highest at or above {FIT_THRESHOLD} is the type, and it is a fit when
+                that type buys: plant-based, grocery, bakery, hotel, fine dining or importer (fine
+                dining and schools need 0.5).
+                Anything else is no_fit.
               </p>
               <SourceNote>
                 local Laya worker (frozen fit Nouls), judged {judgment.judged_at} · this session only, not saved
@@ -235,7 +238,7 @@ function CandidateDetail({
             <div className="mt-2 space-y-2 text-xs">
               <p className="text-clay-body">
                 Not judged yet. One press sends this account&apos;s name, industry and tags to the local Laya
-                worker, which answers the frozen archetype and support questions in a single inference pass.
+                worker, which answers the frozen business-type questions in a single inference pass.
               </p>
               <button
                 onClick={onJudge}
@@ -267,8 +270,8 @@ function CandidateDetail({
                 {judgmentInput.state}
               </p>
               <p className="mt-2 text-xs text-clay-muted">
-                One yes/no question per published archetype (
-                <span className="font-mono text-[11px]">fit_&lt;archetype&gt;</span>), asked in one pass. Code
+                One yes/no question per business type (
+                <span className="font-mono text-[11px]">fit_&lt;type&gt;</span>), asked in one pass. Code
                 picks the fit.
               </p>
               <SourceNote>the exact payload a judge press sends; nothing else leaves this app</SourceNote>
@@ -406,17 +409,17 @@ function HowMatchingWorks({
           to get this far.
         </p>
         <p>
-          Archetype fit is a Laya judgment, made only when you press a judge button — one account at a
-          time, or the batch button above the list. One local inference pass answers two frozen questions:
-          which published archetype fits (or <span className="font-mono text-[11px]">no_fit</span>), and
-          whether the name, industry and tags actually support that assignment. Judgments are session-only
+          Fit is a Laya judgment, made only when you press a judge button — one account at a time, or
+          the batch button above the list. One local inference pass answers one yes/no question per
+          business type, and code picks the type that buys, or{' '}
+          <span className="font-mono text-[11px]">no_fit</span>. Judgments are session-only
           — they are not saved — and advisory: nothing here is qualified, cleared for outreach, or
           confirmed serviceable. No contact is verified, and no suppression check exists in this app.
         </p>
         <p>
-          The list keeps judged candidates first, ranked by the model&apos;s archetype confidence (name
-          breaks ties), then unjudged candidates by name. A candidate judged not to fit any published
-          archetype leaves the queue rather than staying on as filler.
+          The list keeps judged candidates first, ranked by the model&apos;s confidence in the type (name
+          breaks ties), then unjudged candidates by name. A candidate that is not a buyer type
+          leaves the queue rather than staying on as filler.
         </p>
         <p>
           Readiness is three separate dimensions — serviceability, sales qualification, outreach
@@ -727,7 +730,7 @@ export default function ProspectsPage() {
   const emptyMessage = !report || report.corpus.candidates === 0
     ? 'No companies loaded, or no account passes the deterministic pre-gates (buying evidence, status, institutional identity). This screen never falls back to sample data.'
     : queue.length === 0
-      ? 'Every candidate was judged not to fit a published archetype this session, so the queue is empty. Judgments are session-only: reload to judge them again.'
+      ? 'No candidate was judged a buyer type this session, so the queue is empty. Judgments are session-only: reload to judge them again.'
       : !filtered && tab === 'unreviewed' && reviewSummary.unreviewed === 0
         ? 'This queue is clear: every shown candidate carries a saved review decision. Open All to see them.'
         : 'No candidate matches the current search or filters.';
