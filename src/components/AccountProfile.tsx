@@ -5,14 +5,17 @@ import { ExternalLink, Loader2, Sparkles } from 'lucide-react';
 import clsx from 'clsx';
 import * as crm from '@/lib/crm';
 import { useToast } from '@/components/ToastProvider';
-import { FIT_LABELS, percent, shortUrl, sourceChipLabel, type CompanyFit, type EvidenceRow } from '@/utils/account-profile';
+import { FIT_LABELS, fitPhrase, percent, shortUrl, sourceChipLabel, type CompanyFit, type EvidenceRow } from '@/utils/account-profile';
 import { PROPOSAL_FIELDS, displayQuote, proposalButtons, type EnrichmentProposal } from '@/utils/proposals';
-import { FIT_THRESHOLD } from '@/utils/prospectFit';
+import { cutoffFor } from '@/utils/fit-types';
 import LogoImage from '@/components/LogoImage';
 
-/** Laya's fit grade for the account: the chip, then all three grades as bars. */
+/** How many of the seven types to draw; the picked one always shows, even further down. */
+const SHOWN_GRADES = 3;
+
+/** Laya's business type for the account: the chip, then its closest types as bars. */
 export function FitCard({ fit }: { fit: CompanyFit }) {
-  const best = FIT_LABELS[fit.best.archetype];
+  const shown = fit.grades.filter((grade, index) => index < SHOWN_GRADES || grade.type === fit.best.type);
   return (
     <div className="mb-4 rounded-xl border border-clay-hairline p-3">
       <div className="flex items-center justify-between gap-2">
@@ -23,27 +26,26 @@ export function FitCard({ fit }: { fit: CompanyFit }) {
           )}
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          {fit.fits
-            ? `Laya: ${best.short.toLowerCase()} fit ${percent(fit.best.noul)}`
-            : `Laya: no fit · best ${best.short.toLowerCase()} ${percent(fit.best.noul)}`}
+          {`Laya: ${fitPhrase(fit)}`}
         </span>
-        <span className="text-[11px] text-clay-muted-soft">fit from {percent(FIT_THRESHOLD)}</span>
+        <span className="shrink-0 text-[11px] text-clay-muted-soft">line = cut-off</span>
       </div>
       <div className="mt-2.5 grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)_2.5rem] items-center gap-x-2.5 gap-y-1.5 text-xs">
-        {fit.grades.map((grade, index) => (
-          <FitBar key={grade.archetype} label={FIT_LABELS[grade.archetype].long} noul={grade.noul} strong={index === 0 && fit.fits} />
+        {shown.map((grade) => (
+          <FitBar key={grade.type} label={FIT_LABELS[grade.type].long} noul={grade.noul} cutoff={cutoffFor(grade.type)} strong={fit.fits && grade.type === fit.best.type} />
         ))}
       </div>
     </div>
   );
 }
 
-function FitBar({ label, noul, strong }: { label: string; noul: number; strong: boolean }) {
+function FitBar({ label, noul, cutoff, strong }: { label: string; noul: number; cutoff: number; strong: boolean }) {
   return (
     <>
       <span className={clsx('truncate', strong ? 'text-clay-ink' : 'text-clay-muted')}>{label}</span>
-      <span className="h-1.5 overflow-hidden rounded-full bg-clay-card" role="img" aria-label={`${label} ${percent(noul)}`}>
+      <span className="relative block h-1.5 rounded-full bg-clay-card" role="img" aria-label={`${label} ${percent(noul)}, cut-off ${percent(cutoff)}`}>
         <span className={clsx('block h-full rounded-full', strong ? 'bg-clay-lavender' : 'bg-clay-lavender/50')} style={{ width: percent(noul) }} />
+        <span className="absolute -inset-y-0.5 w-px bg-clay-muted" style={{ left: percent(cutoff) }} aria-hidden="true" />
       </span>
       <span className={clsx('text-right tabular-nums', strong ? 'text-clay-ink' : 'text-clay-muted')}>{percent(noul)}</span>
     </>

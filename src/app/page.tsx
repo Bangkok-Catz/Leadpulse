@@ -25,6 +25,7 @@ import { distinctOrderCount, planRetentionTouch } from '@/utils/retention-touch'
 import { useBusinessDateKey } from '@/utils/useBusinessDateKey';
 import { formatBangkokWeekdayDate } from '@/utils/format';
 import { splitDealFormSource } from '@/utils/acquisition-source';
+import { fitOrders } from '@/utils/account-profile';
 import { buildTodaysLeads } from '@/utils/prospecting';
 
 export default function TodayPage() {
@@ -85,7 +86,7 @@ export default function TodayPage() {
   useEffect(() => {
     let cancelled = false;
     crm.getCompanyFits()
-      .then(rows => { if (!cancelled) setFits(new Map([...rows].map(([id, fit]) => [id, fit.best.noul]))); })
+      .then(rows => { if (!cancelled) setFits(fitOrders(rows)); })
       .catch(() => { /* leads still show, ordered by priority */ });
     return () => { cancelled = true; };
   }, [companies]);

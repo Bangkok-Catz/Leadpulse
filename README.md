@@ -139,8 +139,12 @@ requested_next_step recall on verbatim replies, `scripts/eval_results/2026-09-23
 The /lab terminal adds two buyer-detail Nouls in the same pass; they are review-only and
 not yet accuracy-evaluated. Deal size is **not** a model question: the CRM value is already a
 number, and `lead-scoring.ts` buckets it in code. Prospect fit asks one yes/no `Noul` per
-published archetype over a plain-sentence identity; code picks the highest at or above 0.5,
-otherwise `no_fit` (`scripts/eval_results/2026-09-29-prospect-fit-eval.md`). The card labels
+business type over a plain-sentence identity: the three published archetypes plus hotel, fine
+dining, importer and cooking school. Code (`src/utils/fit-types.ts`) picks the highest that
+reaches its cut-off in `src/utils/laya-cutoffs.json` (0.30; fine dining and school 0.50). Only
+the types in `buyer_types` are a fit; an importer or a school is named but is `no_fit`
+(`scripts/eval_results/2026-12-24-fit-business-types.md`). A business type is not a published
+archetype: hotels and importers still have no campaign page. The card labels
 percentages as option probabilities and does not manufacture a model reasoning narrative.
 Existing deterministic CRM rules are unchanged.
 

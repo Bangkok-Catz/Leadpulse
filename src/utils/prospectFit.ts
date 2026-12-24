@@ -10,9 +10,9 @@
 //     identity (isInstitutionalIndustry). A school is excluded BEFORE any
 //     inference pass, so it can never waste a model call or have to be talked
 //     out of a bakery archetype.
-//   - MODEL (in the app, on explicit press): one yes/no fit Noul per published
-//     archetype. judgmentFromAnswers turns them into a fit with an explicit code
-//     rule (FIT_THRESHOLD), and orderCandidates ranks the results. Nothing
+//   - MODEL (in the app, on explicit press): one yes/no fit Noul per business
+//     type. judgmentFromAnswers turns them into a fit with an explicit code
+//     rule (pickFit in fit-types.ts), and orderCandidates ranks the results. Nothing
 //     in this file scores anything — the legacy recipe (role regex → keyword
 //     signals → arithmetic score) is retired, not reimplemented.
 //
@@ -24,7 +24,10 @@
 
 import { isInstitutionalIndustry } from './companyRole.ts';
 import { CAMPAIGN_ARCHETYPES_V1, type CampaignArchetype } from './campaignArchetypes.ts';
-import type { LayaArchetypeChoice, LayaFitAnswers, LayaPublishedArchetype } from './laya-buyer-response.ts';
+import { FIT_LABELS, FIT_THRESHOLD, isBuyerType, pickFit } from './fit-types.ts';
+import type { LayaArchetypeChoice, LayaFitAnswers, LayaFitType } from './laya-buyer-response.ts';
+
+export { FIT_THRESHOLD };
 
 export type Reachability = 'named_contact' | 'route_only' | 'none';
 
@@ -72,14 +75,15 @@ export interface ProspectCandidate {
  */
 export interface ProspectJudgment {
   company_id: string;
-  /** the best-supported published archetype, or 'no_fit' when none reaches FIT_THRESHOLD */
+  /** the business type when it is a buyer type, or 'no_fit': nothing reaches FIT_THRESHOLD, or
+   *  the account is a type that does not buy (an importer, a school) */
   archetype_id: LayaArchetypeChoice;
-  /** display name of the archetype; null when the choice is no_fit */
+  /** the published archetype's name, or the plain type name when none is published; null for no_fit */
   archetype_name: string | null;
-  /** the chosen archetype's fit Noul; for no_fit, 1 − the highest fit Noul */
+  /** the chosen type's fit Noul; for no_fit, 1 − the highest buyer-type Noul */
   archetype_confidence: number;
-  /** fit Noul per published archetype — independent yes/no, not a distribution */
-  support: Record<LayaPublishedArchetype, number>;
+  /** fit Noul per business type — independent yes/no, not a distribution */
+  support: Record<LayaFitType, number>;
   judged_at: string;
 }
 
@@ -124,17 +128,10 @@ function rowGaps(row: ProspectSourceRow): string[] {
 }
 
 /**
- * A fit Noul at or above this counts as the account being that archetype. Tuned for
- * Typed Decisions on 2026-10-01 (it answers fit questions lower than the multilingual
- * model did); must equal fit.cutoff in laya-cutoffs.json.
- */
-export const FIT_THRESHOLD = 0.3;
-
-/**
- * Turn one validated Laya fit run into a session judgment. Policy lives here, in
- * code: the highest fit Noul wins when it reaches FIT_THRESHOLD, otherwise the
- * account is no_fit. The archetype name comes from the published archetype list;
- * no_fit carries a null name so renderers must handle "no fit" explicitly.
+ * Turn one validated Laya fit run into a session judgment. Policy lives in code
+ * (pickFit): a buyer type that reaches FIT_THRESHOLD is the fit, otherwise the
+ * account is no_fit. The name comes from the published archetype list when the type
+ * has one; no_fit carries a null name so renderers must handle "no fit" explicitly.
  */
 export function judgmentFromAnswers(
   company_id: string,
@@ -143,18 +140,16 @@ export function judgmentFromAnswers(
 ): ProspectJudgment {
   const support = Object.fromEntries(
     Object.entries(answers.support).map(([id, answer]) => [id, answer.noul])
-  ) as Record<LayaPublishedArchetype, number>;
-  const [best, bestNoul] = (Object.entries(support) as [LayaPublishedArchetype, number][]).reduce(
-    (top, entry) => (entry[1] > top[1] ? entry : top)
-  );
-  const fits = bestNoul >= FIT_THRESHOLD;
-  const archetype_id: LayaArchetypeChoice = fits ? best : 'no_fit';
-  const archetype = CAMPAIGN_ARCHETYPES_V1.find((a) => a.id === archetype_id);
+  ) as Record<LayaFitType, number>;
+  const pick = pickFit(support);
+  if (!pick) throw new Error('judgmentFromAnswers needs a valid answer for every published type');
+  const { type, noul } = pick.best;
+  const archetype = CAMPAIGN_ARCHETYPES_V1.find((a) => a.id === type);
   return {
     company_id,
-    archetype_id,
-    archetype_name: archetype?.name ?? null,
-    archetype_confidence: fits ? bestNoul : 1 - bestNoul,
+    archetype_id: pick.fits ? type : 'no_fit',
+    archetype_name: pick.fits ? archetype?.name ?? FIT_LABELS[type].long : null,
+    archetype_confidence: pick.fits ? noul : 1 - (pick.grades.find((g) => isBuyerType(g.type))?.noul ?? 0),
     support,
     judged_at: now.toISOString(),
   };

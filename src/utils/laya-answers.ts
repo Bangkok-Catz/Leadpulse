@@ -10,7 +10,7 @@
 //   • `answers` has one entry per sent question and nothing else,
 //   • each answer fits its question's own type and options.
 
-import { LAYA_PUBLISHED_ARCHETYPES, type LayaFitAnswers, type LayaPublishedArchetype } from './laya-buyer-response.ts';
+import { LAYA_FIT_TYPES, type LayaFitAnswers } from './laya-buyer-response.ts';
 
 export type LayaChoiceAnswer = {
   type: 'choice';
@@ -162,14 +162,14 @@ export function parseLayaScore(
   };
 }
 
-/** The fit Noul for every published archetype, or null when any is missing. */
+/** The fit Noul for every business type, or null when any is missing. */
 export function fitAnswersFromRun(run: LayaScoreRun | null): LayaFitAnswers | null {
   if (!run) return null;
   const support = {} as LayaFitAnswers['support'];
-  for (const archetype of LAYA_PUBLISHED_ARCHETYPES) {
-    const answer = run.answers[`fit_${archetype}`];
+  for (const type of LAYA_FIT_TYPES) {
+    const answer = run.answers[`fit_${type}`];
     if (answer?.type !== 'noul') return null;
-    support[archetype as LayaPublishedArchetype] = { noul: answer.noul, confidence: answer.confidence };
+    support[type] = { noul: answer.noul, confidence: answer.confidence };
   }
   return { support };
 }

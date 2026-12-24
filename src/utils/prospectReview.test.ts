@@ -150,6 +150,7 @@ describe('filterProspects', () => {
     archetype_name: 'Plant-based restaurant and cafe kitchens',
     archetype_confidence: 0.85,
     support: {
+      hotel_resort: 0.02, fine_dining_restaurant: 0.03, importer_distributor: 0.04, cooking_school: 0.06,
       plant_based_restaurant_cafe: 0.85,
       modern_trade_specialty_retail: 0.05,
       bakery_patisserie_brands: 0.05,
@@ -230,6 +231,7 @@ describe('judgment options', () => {
         archetype_name: 'Bakery',
         archetype_confidence: 0.8,
         support: {
+          hotel_resort: 0.02, fine_dining_restaurant: 0.03, importer_distributor: 0.04, cooking_school: 0.06,
           plant_based_restaurant_cafe: 0.05,
           modern_trade_specialty_retail: 0.05,
           bakery_patisserie_brands: 0.8,

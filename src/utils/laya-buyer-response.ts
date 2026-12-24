@@ -90,29 +90,39 @@ export const LAYA_ALL_FROZEN_QUESTIONS = frozenSet('terminal') as unknown as Pic
 >;
 
 /**
- * The prospect-fit set: one yes/no Noul per published archetype, asked in one
- * pass. Code picks the fit (see judgmentFromAnswers in prospectFit.ts), so the
- * support number is the fit number — there is no second question to disagree.
+ * The prospect-fit set: one yes/no Noul per business type, asked in one pass. Code
+ * picks the type and whether it buys (pickFit in fit-types.ts), so the support
+ * number is the fit number — there is no second question to disagree.
  */
-export const LAYA_FIT_FROZEN_QUESTIONS = frozenSet('fit') as unknown as Pick<
-  Questions,
-  'fit_plant_based_restaurant_cafe' | 'fit_modern_trade_specialty_retail' | 'fit_bakery_patisserie_brands'
->;
+export const LAYA_FIT_FROZEN_QUESTIONS = frozenSet('fit') as unknown as Pick<Questions, `fit_${LayaFitType}`>;
 
 export type LayaPublishedArchetype =
   | 'plant_based_restaurant_cafe'
   | 'modern_trade_specialty_retail'
   | 'bakery_patisserie_brands';
-export type LayaArchetypeChoice = LayaPublishedArchetype | 'no_fit';
+/** Every business type Laya is asked about: the published archetypes, and types that only say
+ *  what the account is (fit-types.ts holds which of them buy). */
+export type LayaFitType =
+  | LayaPublishedArchetype
+  | 'hotel_resort'
+  | 'fine_dining_restaurant'
+  | 'importer_distributor'
+  | 'cooking_school';
+export type LayaArchetypeChoice = LayaFitType | 'no_fit';
 
-/** Published archetype ids, in fit-set order (fit_<id> in laya-questions.json). */
-export const LAYA_PUBLISHED_ARCHETYPES = LAYA_QUESTIONS.sets.fit.map((id) =>
-  id.replace(/^fit_/, ''),
-) as LayaPublishedArchetype[];
+/** Business type ids, in fit-set order (fit_<id> in laya-questions.json). */
+export const LAYA_FIT_TYPES = LAYA_QUESTIONS.sets.fit.map((id) => id.replace(/^fit_/, '')) as LayaFitType[];
+
+/** The types with a published sales archetype (campaignArchetypes.ts). */
+export const LAYA_PUBLISHED_ARCHETYPES: readonly LayaPublishedArchetype[] = [
+  'plant_based_restaurant_cafe',
+  'modern_trade_specialty_retail',
+  'bakery_patisserie_brands',
+];
 
 export interface LayaFitAnswers {
-  /** fit Noul per published archetype: probability the account is that type */
-  support: Record<LayaPublishedArchetype, { noul: number; confidence: number }>;
+  /** fit Noul per business type: probability the account is that type */
+  support: Record<LayaFitType, { noul: number; confidence: number }>;
 }
 
 /**

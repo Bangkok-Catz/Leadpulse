@@ -4,6 +4,7 @@
 import type { Company, Contact, Deal, Meeting } from '@/types/crm';
 import * as crm from '@/lib/crm';
 import { fetchReorderSignalRows, rankSignals } from '@/lib/historical';
+import { fitOrders } from '@/utils/account-profile';
 import { buildAfternoonNudge, buildDailyDigest, type AfternoonNudge, type DailyDigest, type DigestParkSuggestion, type DigestWaiting } from '@/utils/daily-digest';
 import { buildFollowupActions, deriveRetentionDueSignals, existingRetentionReferenceDate } from '@/utils/followup-policy';
 import { buildThisWeekQueue, type ThisWeekQueue } from '@/utils/this-week-queue';
@@ -39,7 +40,7 @@ async function loadThisWeek(today: string): Promise<{ queue: ThisWeekQueue; wait
     fetchReorderSignalRows().catch(() => []),
     // The game's extras: lane history (who is waiting on Pat), lead fit and funding steps.
     crm.getActivityEvents().catch(() => []),
-    crm.getCompanyFits().then(rows => new Map([...rows].map(([id, fit]) => [id, fit.best.noul]))).catch(() => new Map<string, number>()),
+    crm.getCompanyFits().then(fitOrders).catch(() => new Map<string, number>()),
     getGrowthItems().catch(() => []),
   ]);
   // Same defaults CrmProvider applies in the browser.

@@ -34,10 +34,14 @@ export function row(over: Partial<ProspectSourceRow> & { company_id: string }): 
   };
 }
 
+/** The types an ordinary bakery is not. */
+const others = { hotel_resort: 0.02, fine_dining_restaurant: 0.03, importer_distributor: 0.04, cooking_school: 0.06 };
+
 export function answers(choice: 'bakery_patisserie_brands' | 'no_fit', bakery = 0.8): LayaFitAnswers {
   const noul = (value: number) => ({ noul: value, confidence: Math.max(value, 1 - value) });
   return {
     support: {
+      ...(Object.fromEntries(Object.entries(others).map(([id, value]) => [id, noul(value)])) as Record<keyof typeof others, { noul: number; confidence: number }>),
       plant_based_restaurant_cafe: noul(0.05),
       modern_trade_specialty_retail: noul(0.1),
       bakery_patisserie_brands: noul(choice === 'bakery_patisserie_brands' ? bakery : 0.2),
@@ -101,6 +105,7 @@ describe('judgmentFromAnswers', () => {
     expect(j.archetype_name).toBeTruthy();
     expect(j.archetype_confidence).toBe(0.82);
     expect(j.support).toEqual({
+      ...others,
       plant_based_restaurant_cafe: 0.05,
       modern_trade_specialty_retail: 0.1,
       bakery_patisserie_brands: 0.82,
@@ -118,6 +123,22 @@ describe('judgmentFromAnswers', () => {
   it('counts a Noul exactly at the threshold as a fit', () => {
     expect(judgmentFromAnswers('c1', answers('bakery_patisserie_brands', FIT_THRESHOLD), at).archetype_id)
       .toBe('bakery_patisserie_brands');
+  });
+
+  it('fits a hotel under its plain type name, since no hotel archetype is published', () => {
+    const hotel = answers('no_fit');
+    hotel.support.hotel_resort = { noul: 0.96, confidence: 0.96 };
+    expect(judgmentFromAnswers('c1', hotel, at)).toMatchObject({
+      archetype_id: 'hotel_resort', archetype_name: 'Hotel, resort', archetype_confidence: 0.96,
+    });
+  });
+
+  it('is no_fit for a clear importer: a type that does not buy', () => {
+    const importer = answers('no_fit');
+    importer.support.importer_distributor = { noul: 0.9, confidence: 0.9 };
+    const j = judgmentFromAnswers('c1', importer, at);
+    expect(j).toMatchObject({ archetype_id: 'no_fit', archetype_name: null });
+    expect(j.archetype_confidence).toBeCloseTo(0.8);
   });
 
   it('breaks two supported archetypes by the higher Noul', () => {
@@ -143,6 +164,7 @@ describe('orderCandidates', () => {
     archetype_name: 'Bakery, patisserie and multi-line dessert brands',
     archetype_confidence: confidence,
     support: {
+      ...others,
       plant_based_restaurant_cafe: 0.05,
       modern_trade_specialty_retail: 0.05,
       bakery_patisserie_brands: confidence,

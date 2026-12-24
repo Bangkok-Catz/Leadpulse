@@ -4,7 +4,7 @@ import {
   buildLayaProspectFitInput,
   buyerResponseSignal,
   hasThaiScript,
-  LAYA_PUBLISHED_ARCHETYPES,
+  LAYA_FIT_TYPES,
   latestLoggedReplyNote,
 } from './laya-buyer-response';
 
@@ -178,19 +178,23 @@ describe('buyerResponseSignal — shipped 2-class slice (eval report option 1)',
 });
 
 describe('buildLayaProspectFitInput', () => {
-  it('builds a plain sentence of the identity, with one fit Noul per published archetype', () => {
+  it('builds a plain sentence of the identity, with one fit Noul per business type', () => {
     const input = buildLayaProspectFitInput({ name: "April's Bakery", industry: 'Bakery', tags: ['bakery', 'chain'] });
     expect(input!.state).toBe('The account is named "April\'s Bakery"; its industry is "Bakery"; its tags are "bakery, chain".');
     expect(Object.keys(input!.questions)).toEqual([
       'fit_plant_based_restaurant_cafe',
       'fit_modern_trade_specialty_retail',
       'fit_bakery_patisserie_brands',
+      'fit_hotel_resort',
+      'fit_fine_dining_restaurant',
+      'fit_importer_distributor',
+      'fit_cooking_school',
     ]);
   });
 
   it('never names an archetype in the state — that made every fit Noul answer yes', () => {
     const state = buildLayaProspectFitInput({ name: 'Green Eats', industry: 'Restaurant', tags: ['vegan'] })!.state;
-    for (const archetype of LAYA_PUBLISHED_ARCHETYPES) expect(state).not.toContain(archetype);
+    for (const type of LAYA_FIT_TYPES) expect(state).not.toContain(type);
     expect(state).not.toMatch(/archetype/i);
   });
 

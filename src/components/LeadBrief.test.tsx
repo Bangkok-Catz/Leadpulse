@@ -34,7 +34,7 @@ describe('LeadBrief', () => {
   it('leads with the next step, then who decides, the way in and why them', async () => {
     state.contacts = [may, shop];
     state.evidence = [{ entity_type: 'contact', entity_id: 'm', field: 'name', value: 'Khun May', source_url: 'https://alpha.example/about', source_tier: 'own_site', quote: 'our owner, Khun May', recorded_at: '2026-11-10T02:00:00Z' }];
-    state.fit = { grades: [], best: { archetype: 'bakery_patisserie_brands', noul: 0.65 }, fits: true, judgedAt: '2026-11-01' };
+    state.fit = { grades: [], best: { type: 'bakery_patisserie_brands', noul: 0.65 }, known: true, fits: true, judgedAt: '2026-11-01' };
     const onWrite = vi.fn();
     render(<LeadBrief deal={deal} company={company} onWrite={onWrite} />);
     expect(screen.getByTestId('lead-brief-action').textContent).toBe('Send the first message · May · LINE');

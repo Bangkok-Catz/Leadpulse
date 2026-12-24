@@ -1,46 +1,44 @@
 // ─── Account profile: Laya's fit grade and where each saved value came from ───
 // Pure. Loading lives in lib/crm.ts; the panel is CompanyDetail.
 
-import { FIT_THRESHOLD } from './prospectFit.ts';
-import { LAYA_PUBLISHED_ARCHETYPES, type LayaPublishedArchetype } from './laya-buyer-response.ts';
+import { FIT_LABELS, fitOrder, pickFit, type FitPick } from './fit-types.ts';
+import { LAYA_FIT_TYPES } from './laya-buyer-response.ts';
 import { deriveMapStatus } from './stakeholder-map.ts';
 
-/** Long label for the grade bars, short label for chips. */
-export const FIT_LABELS: Record<LayaPublishedArchetype, { long: string; short: string }> = {
-  bakery_patisserie_brands: { long: 'Bakery, patisserie', short: 'Bakery' },
-  modern_trade_specialty_retail: { long: 'Grocery', short: 'Grocery' },
-  plant_based_restaurant_cafe: { long: 'Plant-based café', short: 'Plant-based café' },
-};
+export { FIT_LABELS };
 
-export interface CompanyFit {
-  /** fit Noul per published archetype, highest first */
-  grades: { archetype: LayaPublishedArchetype; noul: number }[];
-  best: { archetype: LayaPublishedArchetype; noul: number };
-  fits: boolean;
+/** Laya's saved business type for one account, and whether that type buys. */
+export interface CompanyFit extends FitPick {
   judgedAt: string;
 }
 
-/** Laya's saved fit answers as grades, or null when any published archetype is missing. */
+/** Laya's saved fit answers as grades, or null when they are incomplete or impossible. */
 export function fitFromAnswers(
   answers: Record<string, { noul?: unknown }> | null | undefined,
   judgedAt: string,
 ): CompanyFit | null {
   if (!answers) return null;
-  const grades: CompanyFit['grades'] = [];
-  for (const archetype of LAYA_PUBLISHED_ARCHETYPES as LayaPublishedArchetype[]) {
-    const noul = answers[`fit_${archetype}`]?.noul;
-    if (typeof noul !== 'number' || !Number.isFinite(noul) || noul < 0 || noul > 1) return null;
-    grades.push({ archetype, noul });
-  }
-  grades.sort((a, b) => b.noul - a.noul);
-  return { grades, best: grades[0], fits: grades[0].noul >= FIT_THRESHOLD, judgedAt };
+  const pick = pickFit(Object.fromEntries(LAYA_FIT_TYPES.map((type) => [type, answers[`fit_${type}`]?.noul])));
+  return pick && { ...pick, judgedAt };
+}
+
+/** The order leads are worked in, per account (see fitOrder: a non-buyer never leads a buyer). */
+export function fitOrders(fits: ReadonlyMap<string, CompanyFit>): Map<string, number> {
+  return new Map([...fits].map(([id, fit]) => [id, fitOrder(fit)]));
 }
 
 export const percent = (noul: number) => `${Math.round(noul * 100)}%`;
 
-/** "Bakery 65%" for a fit, "No fit" otherwise. */
+/** "Hotel 96%" once the type is known, buyer or not; "No fit" when no type reaches the cut-off. */
 export function fitChipLabel(fit: CompanyFit): string {
-  return fit.fits ? `${FIT_LABELS[fit.best.archetype].short} ${percent(fit.best.noul)}` : 'No fit';
+  return fit.known ? `${FIT_LABELS[fit.best.type].short} ${percent(fit.best.noul)}` : 'No fit';
+}
+
+/** The same in a sentence: "bakery fit 65%", "no fit · importer 80%", "no fit · best 20%". */
+export function fitPhrase(fit: CompanyFit): string {
+  const type = FIT_LABELS[fit.best.type].short.toLowerCase();
+  if (fit.fits) return `${type} fit ${percent(fit.best.noul)}`;
+  return fit.known ? `no fit · ${type} ${percent(fit.best.noul)}` : `no fit · best ${percent(fit.best.noul)}`;
 }
 
 export interface EvidenceRow {

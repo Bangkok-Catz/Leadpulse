@@ -72,6 +72,12 @@ const bakery = {
   website: null,
 };
 
+/** Low answers for the types that are neither published archetypes nor this account. */
+const otherTypes = Object.fromEntries(
+  ['hotel_resort', 'fine_dining_restaurant', 'importer_distributor', 'cooking_school']
+    .map((type) => [`fit_${type}`, { noul: 0.05, confidence: 0.95 }]),
+);
+
 describe('Prospects review queue', () => {
   it('shows a loading state while CRM data is in flight', () => {
     setCrm({ companies: [], loading: true });
@@ -334,6 +340,10 @@ describe('Prospects review queue', () => {
         'fit_plant_based_restaurant_cafe',
         'fit_modern_trade_specialty_retail',
         'fit_bakery_patisserie_brands',
+        'fit_hotel_resort',
+        'fit_fine_dining_restaurant',
+        'fit_importer_distributor',
+        'fit_cooking_school',
       ]);
       expect(body.state).toContain('Green Bowl');
       expect(body.state).toContain('Vegan restaurant');
@@ -345,6 +355,7 @@ describe('Prospects review queue', () => {
             fit_plant_based_restaurant_cafe: { noul: 0.2, confidence: 0.8 },
             fit_modern_trade_specialty_retail: { noul: 0.1, confidence: 0.9 },
             fit_bakery_patisserie_brands: { noul: 0.05, confidence: 0.95 },
+            ...otherTypes,
           },
           trace: {
             scored_input: JSON.parse(String(init.body)),
@@ -381,6 +392,7 @@ describe('Prospects review queue', () => {
             fit_plant_based_restaurant_cafe: { noul: 0.75, confidence: 0.75 },
             fit_modern_trade_specialty_retail: { noul: 0.1, confidence: 0.9 },
             fit_bakery_patisserie_brands: { noul: 0.1, confidence: 0.9 },
+            ...otherTypes,
           },
           trace: {
             scored_input: JSON.parse(String(init.body)),

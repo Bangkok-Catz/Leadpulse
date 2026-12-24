@@ -18,7 +18,7 @@ import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import { ROUTE_ICON } from '@/components/LeadActions';
 import * as crm from '@/lib/crm';
-import { FIT_LABELS, percent, type CompanyFit } from '@/utils/account-profile';
+import { fitOrders, fitPhrase, type CompanyFit } from '@/utils/account-profile';
 import { businessDateKey } from '@/utils/business-time';
 import { dayLabel } from '@/utils/proposals';
 import { notNowDate } from '@/utils/prospecting';
@@ -69,7 +69,7 @@ function Sweep({ onClose }: { onClose: () => void }) {
     const start = (rows: Map<string, CompanyFit>) => {
       if (!live) return;
       setFits(rows);
-      setOrder(buildSweepPile({ ...data.current, fits: new Map([...rows].map(([id, fit]) => [id, fit.best.noul])) }));
+      setOrder(buildSweepPile({ ...data.current, fits: fitOrders(rows) }));
     };
     crm.getCompanyFits().then(start).catch(() => start(new Map()));
     return () => { live = false; };
@@ -257,7 +257,7 @@ function LeadCard({ card, fit }: { card: SweepCard; fit: CompanyFit | null }) {
       <div className="mt-3 flex flex-wrap gap-1.5">
         {fit && (
           <span className={clsx('inline-flex h-6 items-center rounded-md px-2 text-xs', fit.fits ? 'bg-clay-lavender/20 text-clay-ink' : 'bg-clay-surface text-clay-muted dark:bg-clay-hairline/40')}>
-            {fit.fits ? `Laya: ${FIT_LABELS[fit.best.archetype].short.toLowerCase()} fit ${percent(fit.best.noul)}` : `Laya: no fit · best ${percent(fit.best.noul)}`}
+            {`Laya: ${fitPhrase(fit)}`}
           </span>
         )}
         {deal.priority === 'high' && <span className="inline-flex h-6 items-center rounded-md bg-clay-surface px-2 text-xs text-clay-muted dark:bg-clay-hairline/40">High priority</span>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitChipLabel, fitFromAnswers, percent, shortUrl, sourceChipLabel, sourcesFor, type EvidenceRow } from './account-profile';
+import { fitChipLabel, fitFromAnswers, fitOrders, fitPhrase, percent, shortUrl, sourceChipLabel, sourcesFor, type EvidenceRow } from './account-profile';
 
 const answers = (bakery: number, grocery: number, cafe: number) => ({
   fit_bakery_patisserie_brands: { noul: bakery },
@@ -8,9 +8,19 @@ const answers = (bakery: number, grocery: number, cafe: number) => ({
 });
 
 describe('fitFromAnswers', () => {
+  it('names a hotel, and says when a known type is not a fit', () => {
+    const hotel = fitFromAnswers({ ...answers(0.1, 0.1, 0.1), fit_hotel_resort: { noul: 0.96 } }, 'x')!;
+    expect([fitChipLabel(hotel), fitPhrase(hotel)]).toEqual(['Hotel 96%', 'hotel fit 96%']);
+    const importer = fitFromAnswers({ ...answers(0.1, 0.4, 0.1), fit_importer_distributor: { noul: 0.8 } }, 'x')!;
+    expect([importer.fits, fitChipLabel(importer), fitPhrase(importer)]).toEqual([false, 'Importer 80%', 'no fit · importer 80%']);
+    const orders = fitOrders(new Map([['importer', importer], ['hotel', hotel]]));
+    expect(orders.get('hotel')).toBe(0.96);
+    expect(orders.get('importer')).toBeLessThan(0.3);
+  });
+
   it('ranks the three grades and applies the 30% cutoff', () => {
     const fit = fitFromAnswers(answers(0.65, 0.21, 0.17), '2026-10-14T13:02:00Z')!;
-    expect(fit.grades.map(g => [g.archetype, g.noul])).toEqual([
+    expect(fit.grades.map(g => [g.type, g.noul])).toEqual([
       ['bakery_patisserie_brands', 0.65], ['modern_trade_specialty_retail', 0.21], ['plant_based_restaurant_cafe', 0.17],
     ]);
     expect(fit.fits).toBe(true);
