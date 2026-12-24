@@ -74,7 +74,7 @@ export function pickFit(support: Partial<Record<LayaFitType, unknown>>): FitPick
 
 /**
  * The number leads are ordered by. A likely buyer keeps its own score. Everyone else, a clear
- * importer or school included, is ordered by its best buyer score, held below the cut-off, so
+ * school included, is ordered by its best buyer score, held below the cut-off, so
  * no non-buyer is ever placed above a buyer.
  */
 export function fitOrder(pick: Pick<FitPick, 'grades' | 'best' | 'fits'>): number {

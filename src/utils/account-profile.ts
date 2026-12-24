@@ -34,7 +34,7 @@ export function fitChipLabel(fit: CompanyFit): string {
   return fit.known ? `${FIT_LABELS[fit.best.type].short} ${percent(fit.best.noul)}` : 'No fit';
 }
 
-/** The same in a sentence: "bakery fit 65%", "no fit · importer 80%", "no fit · best 20%". */
+/** The same in a sentence: "bakery fit 65%", "no fit · cooking school 80%", "no fit · best 20%". */
 export function fitPhrase(fit: CompanyFit): string {
   const type = FIT_LABELS[fit.best.type].short.toLowerCase();
   if (fit.fits) return `${type} fit ${percent(fit.best.noul)}`;

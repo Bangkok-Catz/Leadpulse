@@ -36,6 +36,21 @@ What was decided when:
   The honest blind result is therefore the row above it, 63/87. The last row describes the shipped
   rule on accounts it was tuned on, and will flatter it.
 
+## Importers count as buyers (Pat, 2026-12-24, after the runs above)
+
+The table above treats an importer as a non-buyer. Pat then decided importers are a fit, so
+`importer_distributor` joined `buyer_types`. Questions, cut-offs and the type picked for each account
+are unchanged; only who counts as a buyer moved. The same answers, recounted:
+
+| Version | Fresh right | Fresh buyers found | Fresh non-buyers let in |
+|---|---|---|---|
+| Before: 3 questions | 53/87 | 51/67 | 4/13 |
+| 7 questions, 0.30 for all (blind) | 63/87 | 62/67 | 5/13 |
+| **Shipped: fine dining and school from 0.50** | 68/87 | 62/67 | 4/13 |
+
+All 7 importers in the fresh set were named as importers. A cooking school is now the only type that
+is named but is not a fit.
+
 Still wrong on the fresh set: 10 of 21 grocers, mostly organic and vegan shops, and some caterers. Laya sees
 only name, industry and tags, so an account with thin tags stays a guess.
 

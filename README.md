@@ -142,7 +142,7 @@ number, and `lead-scoring.ts` buckets it in code. Prospect fit asks one yes/no `
 business type over a plain-sentence identity: the three published archetypes plus hotel, fine
 dining, importer and cooking school. Code (`src/utils/fit-types.ts`) picks the highest that
 reaches its cut-off in `src/utils/laya-cutoffs.json` (0.30; fine dining and school 0.50). Only
-the types in `buyer_types` are a fit; an importer or a school is named but is `no_fit`
+the types in `buyer_types` are a fit; a school is named but is `no_fit`
 (`scripts/eval_results/2026-12-24-fit-business-types.md`). A business type is not a published
 archetype: hotels and importers still have no campaign page. The card labels
 percentages as option probabilities and does not manufacture a model reasoning narrative.

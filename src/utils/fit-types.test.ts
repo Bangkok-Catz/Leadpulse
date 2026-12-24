@@ -13,9 +13,9 @@ describe('the rule Hermes shares', () => {
     expect(Object.keys(FIT_LABELS).sort()).toEqual([...LAYA_FIT_TYPES].sort());
   });
 
-  it('counts every published archetype, hotels and fine dining as buyers, and nothing else', () => {
+  it('counts every published archetype, hotels, fine dining and importers as buyers, and nothing else', () => {
     expect(LAYA_FIT_TYPES.filter(isBuyerType)).toEqual([
-      ...LAYA_PUBLISHED_ARCHETYPES, 'hotel_resort', 'fine_dining_restaurant',
+      ...LAYA_PUBLISHED_ARCHETYPES, 'hotel_resort', 'fine_dining_restaurant', 'importer_distributor',
     ]);
   });
 });
@@ -26,9 +26,9 @@ describe('pickFit', () => {
     expect(pick).toMatchObject({ best: { type: 'hotel_resort', noul: 0.96 }, known: true, fits: true });
   });
 
-  it('knows an importer for what it is, but not as a fit, even when it also sounds like a grocer', () => {
+  it('counts an importer as a fit under its own name, even when it also sounds like a grocer', () => {
     const pick = pickFit(support({ importer_distributor: 0.8, modern_trade_specialty_retail: 0.45 }))!;
-    expect(pick).toMatchObject({ best: { type: 'importer_distributor' }, known: true, fits: false });
+    expect(pick).toMatchObject({ best: { type: 'importer_distributor', noul: 0.8 }, known: true, fits: true });
   });
 
   it('does not call a kitchen a school on a weak school answer', () => {
@@ -62,10 +62,10 @@ describe('pickFit', () => {
 describe('fitOrder', () => {
   it('never places a non-buyer above a buyer, however sure Laya is of its type', () => {
     const weakBuyer = pickFit(support({ bakery_patisserie_brands: FIT_THRESHOLD }))!;
-    const sureImporter = pickFit(support({ importer_distributor: 0.97, modern_trade_specialty_retail: 0.9 }))!;
+    const sureSchool = pickFit(support({ cooking_school: 0.97, modern_trade_specialty_retail: 0.9 }))!;
     const unknown = pickFit(support({ modern_trade_specialty_retail: 0.2 }))!;
     expect(fitOrder(weakBuyer)).toBe(FIT_THRESHOLD);
-    expect(fitOrder(sureImporter)).toBeLessThan(FIT_THRESHOLD);
+    expect(fitOrder(sureSchool)).toBeLessThan(FIT_THRESHOLD);
     expect(fitOrder(unknown)).toBe(0.2);
   });
 });

@@ -25,9 +25,10 @@
       "modern_trade_specialty_retail",
       "bakery_patisserie_brands",
       "hotel_resort",
-      "fine_dining_restaurant"
+      "fine_dining_restaurant",
+      "importer_distributor"
     ],
-    "_buyer_types": "A type listed here is a fit; the other types in the fit set are named but are not a fit. Hermes's propose_leads.py and contact_enrichment.py read this list too."
+    "_buyer_types": "A type listed here is a fit; the other types in the fit set are named but are not a fit. Importers count since 2026-12-24 (Pat). Hermes's propose_leads.py and contact_enrichment.py read this list too."
   },
   "deal": {
     "buyer_response": {

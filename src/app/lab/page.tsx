@@ -215,8 +215,8 @@ function CandidateDetail({
               <p className="text-clay-body">
                 Each number is a separate yes/no: the probability the name, industry and tags show this
                 business type. The highest at or above {FIT_THRESHOLD} is the type, and it is a fit when
-                that type buys: plant-based, grocery, bakery, hotel or fine dining (fine dining and
-                schools need 0.5).
+                that type buys: plant-based, grocery, bakery, hotel, fine dining or importer (fine
+                dining and schools need 0.5).
                 Anything else is no_fit.
               </p>
               <SourceNote>

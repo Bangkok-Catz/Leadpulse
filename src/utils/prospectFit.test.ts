@@ -133,10 +133,18 @@ describe('judgmentFromAnswers', () => {
     });
   });
 
-  it('is no_fit for a clear importer: a type that does not buy', () => {
+  it('fits an importer under its plain type name', () => {
     const importer = answers('no_fit');
     importer.support.importer_distributor = { noul: 0.9, confidence: 0.9 };
-    const j = judgmentFromAnswers('c1', importer, at);
+    expect(judgmentFromAnswers('c1', importer, at)).toMatchObject({
+      archetype_id: 'importer_distributor', archetype_name: 'Importer, distributor', archetype_confidence: 0.9,
+    });
+  });
+
+  it('is no_fit for a clear school: a type that does not buy', () => {
+    const school = answers('no_fit');
+    school.support.cooking_school = { noul: 0.9, confidence: 0.9 };
+    const j = judgmentFromAnswers('c1', school, at);
     expect(j).toMatchObject({ archetype_id: 'no_fit', archetype_name: null });
     expect(j.archetype_confidence).toBeCloseTo(0.8);
   });

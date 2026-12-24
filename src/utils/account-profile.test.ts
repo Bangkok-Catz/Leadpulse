@@ -12,10 +12,13 @@ describe('fitFromAnswers', () => {
     const hotel = fitFromAnswers({ ...answers(0.1, 0.1, 0.1), fit_hotel_resort: { noul: 0.96 } }, 'x')!;
     expect([fitChipLabel(hotel), fitPhrase(hotel)]).toEqual(['Hotel 96%', 'hotel fit 96%']);
     const importer = fitFromAnswers({ ...answers(0.1, 0.4, 0.1), fit_importer_distributor: { noul: 0.8 } }, 'x')!;
-    expect([importer.fits, fitChipLabel(importer), fitPhrase(importer)]).toEqual([false, 'Importer 80%', 'no fit · importer 80%']);
-    const orders = fitOrders(new Map([['importer', importer], ['hotel', hotel]]));
+    expect([importer.fits, fitChipLabel(importer), fitPhrase(importer)]).toEqual([true, 'Importer 80%', 'importer fit 80%']);
+    const school = fitFromAnswers({ ...answers(0.1, 0.4, 0.1), fit_cooking_school: { noul: 0.8 } }, 'x')!;
+    expect([school.fits, fitChipLabel(school), fitPhrase(school)]).toEqual([false, 'Cooking school 80%', 'no fit · cooking school 80%']);
+    const orders = fitOrders(new Map([['importer', importer], ['school', school], ['hotel', hotel]]));
     expect(orders.get('hotel')).toBe(0.96);
-    expect(orders.get('importer')).toBeLessThan(0.3);
+    expect(orders.get('importer')).toBe(0.8);
+    expect(orders.get('school')).toBeLessThan(0.3);
   });
 
   it('ranks the three grades and applies the 30% cutoff', () => {
