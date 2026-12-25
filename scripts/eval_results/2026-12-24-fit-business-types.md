@@ -51,6 +51,15 @@ are unchanged; only who counts as a buyer moved. The same answers, recounted:
 All 7 importers in the fresh set were named as importers. A cooking school is now the only type that
 is named but is not a fit.
 
+## A school that also bakes counts as a buyer (Pat, 2026-12-24, after going live)
+
+Judging the 208 live prospects again turned four pastry and baking schools from "bakery" into "cooking
+school", so they stopped being a fit. Pat decided a school that also reads as a bakery is a fit:
+`fit_if_also` in `laya-cutoffs.json`. It keeps the name "Cooking school" and is ordered by its bakery
+score. On the live prospects this brings back those four and changes nothing else (179 to 183 fits). The
+other three named schools, two of them really caterers, score under 0.30 on bakery and stay out.
+Chosen after seeing the answers, so not blind-tested; the table above does not include it.
+
 Still wrong on the fresh set: 10 of 21 grocers, mostly organic and vegan shops, and some caterers. Laya sees
 only name, industry and tags, so an account with thin tags stays a guess.
 

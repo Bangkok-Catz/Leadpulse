@@ -76,7 +76,7 @@ export interface ProspectCandidate {
 export interface ProspectJudgment {
   company_id: string;
   /** the business type when it is a buyer type, or 'no_fit': nothing reaches FIT_THRESHOLD, or
-   *  the account is a type that does not buy (a school) */
+   *  the account is a type that does not buy (a school that does not bake) */
   archetype_id: LayaArchetypeChoice;
   /** the published archetype's name, or the plain type name when none is published; null for no_fit */
   archetype_name: string | null;

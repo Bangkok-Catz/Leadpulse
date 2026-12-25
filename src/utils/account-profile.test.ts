@@ -15,6 +15,8 @@ describe('fitFromAnswers', () => {
     expect([importer.fits, fitChipLabel(importer), fitPhrase(importer)]).toEqual([true, 'Importer 80%', 'importer fit 80%']);
     const school = fitFromAnswers({ ...answers(0.1, 0.4, 0.1), fit_cooking_school: { noul: 0.8 } }, 'x')!;
     expect([school.fits, fitChipLabel(school), fitPhrase(school)]).toEqual([false, 'Cooking school 80%', 'no fit · cooking school 80%']);
+    const pastry = fitFromAnswers({ ...answers(0.58, 0.1, 0.1), fit_cooking_school: { noul: 0.62 } }, 'x')!;
+    expect([pastry.fits, fitChipLabel(pastry), fitPhrase(pastry)]).toEqual([true, 'Cooking school 62%', 'cooking school fit 62%']);
     const orders = fitOrders(new Map([['importer', importer], ['school', school], ['hotel', hotel]]));
     expect(orders.get('hotel')).toBe(0.96);
     expect(orders.get('importer')).toBe(0.8);
