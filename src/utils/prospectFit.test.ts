@@ -149,6 +149,14 @@ describe('judgmentFromAnswers', () => {
     expect(j.archetype_confidence).toBeCloseTo(0.8);
   });
 
+  it('fits a school that also reads as a bakery, under its own name', () => {
+    const school = answers('bakery_patisserie_brands', 0.58);
+    school.support.cooking_school = { noul: 0.62, confidence: 0.62 };
+    expect(judgmentFromAnswers('c1', school, at)).toMatchObject({
+      archetype_id: 'cooking_school', archetype_name: 'Cooking school', archetype_confidence: 0.62,
+    });
+  });
+
   it('breaks two supported archetypes by the higher Noul', () => {
     const both = answers('bakery_patisserie_brands', 0.85);
     both.support.modern_trade_specialty_retail = { noul: 0.82, confidence: 0.82 };

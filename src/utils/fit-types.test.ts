@@ -10,6 +10,10 @@ describe('the rule Hermes shares', () => {
   it('names only types Laya is asked about, and a label for every one', () => {
     for (const type of LAYA_CUTOFFS.fit.buyer_types) expect(LAYA_FIT_TYPES).toContain(type);
     for (const type of Object.keys(LAYA_CUTOFFS.fit.type_cutoffs)) expect(LAYA_FIT_TYPES).toContain(type);
+    for (const [type, also] of Object.entries(LAYA_CUTOFFS.fit.fit_if_also)) {
+      expect(isBuyerType(type as LayaFitType)).toBe(false);
+      expect(isBuyerType(also as LayaFitType)).toBe(true);
+    }
     expect(Object.keys(FIT_LABELS).sort()).toEqual([...LAYA_FIT_TYPES].sort());
   });
 
@@ -35,6 +39,15 @@ describe('pickFit', () => {
     const bakery = pickFit(support({ cooking_school: 0.46, bakery_patisserie_brands: 0.41 }))!;
     expect(bakery).toMatchObject({ best: { type: 'bakery_patisserie_brands' }, fits: true });
     expect(pickFit(support({ cooking_school: 0.6 }))).toMatchObject({ best: { type: 'cooking_school' }, known: true, fits: false });
+  });
+
+  it('counts a school as a fit only when it also reads as a bakery, and keeps its name', () => {
+    const pastry = pickFit(support({ cooking_school: 0.63, bakery_patisserie_brands: FIT_THRESHOLD }))!;
+    expect(pastry).toMatchObject({ best: { type: 'cooking_school', noul: 0.63 }, known: true, fits: true });
+    const almost = pickFit(support({ cooking_school: 0.63, bakery_patisserie_brands: FIT_THRESHOLD - 0.01 }))!;
+    expect(almost).toMatchObject({ best: { type: 'cooking_school' }, known: true, fits: false });
+    const vegan = pickFit(support({ cooking_school: 0.63, plant_based_restaurant_cafe: 0.6 }))!;
+    expect(vegan).toMatchObject({ best: { type: 'cooking_school' }, fits: false });
   });
 
   it('asks more of fine dining, which Laya half-hears in any restaurant', () => {
@@ -67,5 +80,9 @@ describe('fitOrder', () => {
     expect(fitOrder(weakBuyer)).toBe(FIT_THRESHOLD);
     expect(fitOrder(sureSchool)).toBeLessThan(FIT_THRESHOLD);
     expect(fitOrder(unknown)).toBe(0.2);
+  });
+
+  it('orders a school that also bakes by its bakery score, not by how sure Laya is it is a school', () => {
+    expect(fitOrder(pickFit(support({ cooking_school: 0.64, bakery_patisserie_brands: 0.34 }))!)).toBe(0.34);
   });
 });

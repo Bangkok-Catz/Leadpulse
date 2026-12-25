@@ -28,7 +28,11 @@
       "fine_dining_restaurant",
       "importer_distributor"
     ],
-    "_buyer_types": "A type listed here is a fit; the other types in the fit set are named but are not a fit. Importers count since 2026-12-24 (Pat). Hermes's propose_leads.py and contact_enrichment.py read this list too."
+    "_buyer_types": "A type listed here is a fit; the other types in the fit set are named but are not a fit. Importers count since 2026-12-24 (Pat). Hermes's propose_leads.py and contact_enrichment.py read this list too.",
+    "fit_if_also": {
+      "cooking_school": "bakery_patisserie_brands"
+    },
+    "_fit_if_also": "A type on the left does not buy by itself, but is a fit when the type on the right also reaches its own cutoff: a pastry school uses butter (Pat, 2026-12-24). It keeps its own name and is ordered by the score on the right. Hermes reads this too."
   },
   "deal": {
     "buyer_response": {

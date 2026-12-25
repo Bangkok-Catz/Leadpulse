@@ -33,6 +33,7 @@ import {
 } from '@/utils/account-row';
 import { accountMarket, matchesMarket, type MarketCall, type MarketFilter } from '@/utils/account-market';
 import { fitChipLabel, type CompanyFit } from '@/utils/account-profile';
+import { fitOrder } from '@/utils/fit-types';
 import { addDaysToDateKey, WORKFLOW_LANES } from '@/utils/deal-workflow';
 import { formatBaht } from '@/utils/format';
 import { FOCUS_LABEL, buildAccountStrip, type AccountFocus, type AccountStrip } from '@/utils/accounts-strip';
@@ -320,7 +321,7 @@ function Accounts() {
   const touches = useMemo(() => lastTouches(companies, contacts, meetings), [companies, contacts, meetings]);
   const stages = useMemo(() => furthestStages(deals), [deals]);
   const fitValues = useMemo(
-    () => new Map([...fits].filter(([, fit]) => fit.fits).map(([id, fit]) => [id, fit.best.noul])),
+    () => new Map([...fits].filter(([, fit]) => fit.fits).map(([id, fit]) => [id, fitOrder(fit)])),
     [fits],
   );
 
