@@ -180,7 +180,7 @@ export default function LaneGateModal({ deal, targetLane, contacts = [], compani
         <div className="sticky top-0 bg-white dark:bg-clay-card border-b border-clay-hairline px-5 py-4 z-10">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <LaneIcon lane={targetLane} className="h-11 w-11 text-clay-ink" />
+              <LaneIcon lane={targetLane} className="h-7 w-7 text-clay-ink" />
               <div>
                 <p className="zams-eyebrow mb-0.5">Gate · {lane.shortLabel}</p>
                 <h2 className="text-sm font-semibold text-clay-ink leading-tight">

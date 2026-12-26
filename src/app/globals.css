@@ -265,12 +265,10 @@ body {
 .lp-drop-in { animation: lp-drop-in 520ms cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 @keyframes lp-crown { 0% { transform: translate(-50%, 6px) scale(0); opacity: 0; } 60% { transform: translate(-50%, -3px) scale(1.25); opacity: 1; } 100% { transform: translate(-50%, 0) scale(1); opacity: 1; } }
 .lp-crown { animation: lp-crown 600ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
-/* A LeadPulse drawing (components/art/Drawing.tsx) whose line draws itself in. */
-@keyframes lp-pen { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-.lp-pen g path[pathLength] { stroke-dasharray: 1; animation: lp-pen 550ms ease-out both; }
-.lp-pen g path[pathLength] + path { animation-delay: 180ms; }
+/* A LeadPulse icon (components/art/Drawing.tsx): the same fine line at every size. */
+.lp-icon { stroke-width: 1.6; }
+.lp-icon > * { vector-effect: non-scaling-stroke; }
 @media (prefers-reduced-motion: reduce) {
-  .lp-pen g path[pathLength] { stroke-dasharray: none; animation: none; }
   .lp-float, .lp-ticking, .lp-check-in, .lp-check-in path, .lp-wave, .lp-flame-lit, .lp-ignite, .lp-roll, .lp-bump, .lp-glow, .lp-medal, .lp-drop-in, .lp-crown { animation: none; }
   .lp-float { display: none; }
   .lp-seg-shine::before, .lp-shine::after { display: none; }

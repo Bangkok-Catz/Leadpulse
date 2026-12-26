@@ -841,10 +841,10 @@ function DealsBoard() {
                   onClick={() => setMobileLane(lane.id)}
                   className={clsx(
                     'snap-start shrink-0 flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium min-h-[44px]',
-                    mobileLane === lane.id ? 'border-2 border-clay-ink bg-clay-lavender/25 font-semibold text-clay-ink' : 'border-clay-hairline bg-white text-clay-ink dark:bg-clay-card'
+                    mobileLane === lane.id ? 'border-clay-ink bg-clay-lavender/20 font-semibold text-clay-ink' : 'border-clay-hairline bg-white text-clay-ink dark:bg-clay-card'
                   )}
                 >
-                  <LaneIcon lane={lane.id} className="h-7 w-7" />
+                  <LaneIcon lane={lane.id} className="h-5 w-5" />
                   <span>{lane.shortLabel}</span>
                   <span className="text-xs font-normal text-clay-muted">{dealsByAction[lane.id].length}</span>
                 </button>
@@ -881,7 +881,7 @@ function DealsBoard() {
                       expanded={expandedLanes.has(lane.id)} onToggle={() => toggleLane(lane.id)} />
                     {laneDeals.length === 0 && (
                       <div className="border border-dashed border-clay-hairline rounded-xl px-3 py-8 text-center text-sm text-clay-muted-soft flex flex-col items-center gap-2">
-                        <LaneIcon lane={lane.id} className="h-12 w-12 text-clay-ink" />
+                        <LaneIcon lane={lane.id} className="h-7 w-7 text-clay-muted" />
                         <span>No deals here</span>
                       </div>
                     )}
@@ -897,9 +897,9 @@ function DealsBoard() {
                 {WORKFLOW_LANES.map(lane => (
                   <DroppableLane key={lane.id} laneId={lane.id} reduceMotion={reduceMotion}>
                     <div data-lane-header className="mb-3 shrink-0 flex flex-wrap items-center gap-1.5">
-                      {/* The lane's own drawing; it bumps when a card lands here. */}
+                      {/* The lane's own icon; it bumps when a card lands here. */}
                       <span key={celebrate?.laneId === lane.id ? 'landed' : 'still'} className={clsx('-my-1 shrink-0 text-clay-ink', celebrate?.laneId === lane.id && 'lp-bump')}>
-                        <LaneIcon lane={lane.id} className="h-7 w-7" />
+                        <LaneIcon lane={lane.id} className="h-5 w-5" />
                       </span>
                       <h2 data-lane-title title={LANE_CRITERIA[lane.id]} className="min-w-0 flex-1 text-[13px] font-semibold text-clay-ink">{lane.shortLabel}</h2>
                       <span data-lane-stats title={`Weighted by stage probability: ${formatBaht(weightedLanes[lane.id])}`} className="shrink-0 whitespace-nowrap text-[11px] text-clay-muted">{dealsByAction[lane.id].length} · {formatBaht(laneValues[lane.id])}</span>
@@ -928,7 +928,7 @@ function DealsBoard() {
                           </div>
                         ) : (
                           <div className="text-center py-6 text-xs text-clay-muted-soft border-2 border-dashed border-clay-hairline rounded-lg flex flex-col items-center gap-2">
-                            <LaneIcon lane={lane.id} className="h-10 w-10 text-clay-ink" />
+                            <LaneIcon lane={lane.id} className="h-6 w-6 text-clay-muted" />
                             <span>Drop here</span>
                           </div>
                         )

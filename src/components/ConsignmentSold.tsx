@@ -82,7 +82,7 @@ export default function ConsignmentSold({ deal, name, onClose, onSaved }: {
       <form onSubmit={handleSubmit} aria-label={`What sold? · ${name}`} className="flex min-h-0 flex-1 flex-col text-clay-ink">
         <div className="flex items-center justify-between gap-2 px-4 pt-4">
           <h2 className="flex min-w-0 items-center gap-2.5">
-            <Drawing name="shelf" className="h-11 w-11" />
+            <Drawing name="shelf" className="h-7 w-7" />
             <span className="min-w-0">
               <span className="block truncate text-lg font-semibold leading-tight">{name}</span>
               <span className="block text-sm text-clay-muted">{formatBaht(out)} out</span>

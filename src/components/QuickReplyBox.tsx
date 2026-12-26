@@ -57,7 +57,7 @@ export default function QuickReplyBox({ deal }: { deal: Deal }) {
         data-testid="quick-reply-box"
         className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-clay-hairline px-3 text-left text-sm text-clay-ink hover:border-clay-ink/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender"
       >
-        <Drawing name="reply" bold className="h-7 w-7" />
+        <Drawing name="reply" className="h-5 w-5" />
         They replied
         {saved && <span role="status" className="lp-rise ml-auto text-xs text-clay-success">Saved</span>}
       </button>

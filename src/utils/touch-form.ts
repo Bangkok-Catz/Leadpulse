@@ -1,5 +1,5 @@
 // ─── The log form's rules ───
-// Pure. What the form starts with and what it saves for each of its drawings. A drawing saves
+// Pure. What the form starts with and what it saves for each of its icons. An icon saves
 // what the same one-tap button on This week saves (quick-log.ts), plus whatever Pat changed:
 //
 //   DM, Call, Visit, Email → an outbound touch. A deal still at Outreach moves to Waiting on

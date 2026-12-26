@@ -182,7 +182,7 @@ function AddAccount({ name: startName, link, onClose, onDeal }: {
   return (
     <form onSubmit={event => { event.preventDefault(); void save('deal'); }} aria-label="New account" className="space-y-3.5 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-4 text-clay-ink">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2.5 text-lg font-semibold"><Drawing name="visit" className="h-11 w-11" /> New account</h2>
+        <h2 className="flex items-center gap-2.5 text-lg font-semibold"><Drawing name="visit" /> New account</h2>
         <CloseButton onClick={onClose} disabled={Boolean(saving)} />
       </div>
       <input

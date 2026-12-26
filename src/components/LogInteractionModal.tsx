@@ -1,8 +1,8 @@
 'use client';
 
 // ─── The log form ───
-// Drawings instead of words (Pat, 2026-12-26). It opens ready to save: DM, the likely person
-// and the next date are picked, so most logs are one tap on Log. What each drawing saves is in
+// Icons instead of words (Pat, 2026-12-26). It opens ready to save: DM, the likely person
+// and the next date are picked, so most logs are one tap on Log. What each icon saves is in
 // utils/touch-form.ts. Everything rarely needed waits behind More.
 
 import { useRef, useState } from 'react';
@@ -14,8 +14,8 @@ import { undoTouch, type AfterLog, type SavedTouch } from '@/lib/undo-touch';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
-import DayTile, { Tile, shortDate } from '@/components/art/Tile';
-import WhoView, { Chip, CloseButton, field, focusRing } from '@/components/log/WhoView';
+import DayTile, { DayFace, Tile, shortDate } from '@/components/art/Tile';
+import WhoView, { Chip, CloseButton, WhoAvatar, field, focusRing } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
 import { SAMPLE_STATUS_OPTIONS, WORKFLOW_BY_ID, addDaysToDateKey, getWorkflowAction } from '@/utils/deal-workflow';
 import type { ScheduleIntent } from '@/utils/deal-schedule';
@@ -39,7 +39,7 @@ interface LogInteractionModalProps {
   selectedDealId?: string;
   initialContactIds?: string[];
   initialCompanyId?: string;
-  /** open on this drawing instead of DM, e.g. Email after sending a drafted email */
+  /** open on this choice instead of DM, e.g. Email after sending a drafted email */
   initialChannel?: 'call' | 'email' | 'dm' | 'meeting';
   /** a note already written, e.g. "First outreach message sent" */
   initialNotes?: string;
@@ -56,9 +56,6 @@ const TILES: { kind: Exclude<TouchKind, 'note'>; word: string; art: DrawingName 
   { kind: 'reply', word: 'Reply', art: 'reply' },
 ];
 
-
-const dayOf = (dateKey: string) => Number(dateKey.slice(8, 10));
-const monthOf = (dateKey: string) => shortDate(dateKey).split(' ')[1];
 const sameIntent = (a: ScheduleIntent, b: ScheduleIntent) =>
   a.mode === b.mode && (a.mode !== 'replace' || b.mode !== 'replace' || a.date === b.date);
 
@@ -117,11 +114,10 @@ function LogForm({
   const [sampleStatus, setSampleStatus] = useState<SampleStatus | null>(null);
   /** null until Pat types: the lane he chose may suggest one */
   const [typedNextAction, setTypedNextAction] = useState<string | null>(null);
-  /** null until Pat picks a date: the form's own suggestion follows the drawing */
+  /** null until Pat picks a date: the form's own suggestion follows what happened */
   const [chosenNext, setChosenNext] = useState<ScheduleIntent | null>(null);
   const [picking, setPicking] = useState(false);
   /** the control just tapped, whose line draws itself in */
-  const [drawn, setDrawn] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   /** the touch is saved, its deal change is not: only that part is tried again */
@@ -142,7 +138,6 @@ function LogForm({
 
   const chooseKind = (to: TouchKind) => {
     setKind(to);
-    setDrawn(to);
     setError(null);
     // A lane the new event does not allow is dropped, never silently kept.
     if (lane && !laneChoices(deal, to).some(option => option.target === lane) && lane !== currentLane) setLane(null);
@@ -166,10 +161,9 @@ function LogForm({
     leaveWho();
   };
 
-  const chooseDate = (key: string, intent: ScheduleIntent) => {
+  const chooseDate = (intent: ScheduleIntent) => {
     setPicking(false);
     setChosenNext(intent);
-    setDrawn(key);
     setError(null);
   };
 
@@ -268,7 +262,7 @@ function LogForm({
   const canChooseWho = !lockAccount || peopleAt(companyId, contacts).length > 0;
   const who = (
     <>
-      <Drawing name="face" className="h-11 w-11" />
+      <WhoAvatar company={company} name={name} />
       <span className="min-w-0">
         <span className="block truncate text-lg font-semibold leading-tight">{name}</span>
         {personLine && <span className="block truncate text-sm text-clay-muted">{personLine}</span>}
@@ -315,8 +309,8 @@ function LogForm({
 
         <div role="group" aria-label="What happened" className="grid grid-cols-3 gap-2">
           {TILES.map(tile => (
-            <Tile key={tile.kind} on={kind === tile.kind} onClick={() => chooseKind(tile.kind)} className="gap-1 pb-2 pt-3">
-              <Drawing name={tile.art} className="h-13 w-13" pen={drawn === tile.kind && kind === tile.kind} />
+            <Tile key={tile.kind} on={kind === tile.kind} onClick={() => chooseKind(tile.kind)} className="gap-1.5 py-3">
+              <Drawing name={tile.art} />
               {tile.word}
             </Tile>
           ))}
@@ -348,11 +342,11 @@ function LogForm({
         <div className="flex min-h-11 items-center justify-between text-[15px] text-clay-muted">
           {noteOpen ? <span /> : (
             <button type="button" onClick={() => setNoteOpen(true)} className={clsx('flex min-h-11 items-center gap-2 rounded-lg pr-2', focusRing)}>
-              <Drawing name="note" className="h-7.5 w-7.5 text-clay-ink" /> Note
+              <Drawing name="note" className="h-5 w-5" /> Note
             </button>
           )}
           <button type="button" onClick={() => setMoreOpen(open => !open)} aria-expanded={moreOpen} className={clsx('flex min-h-11 items-center gap-2 rounded-lg pl-2', focusRing)}>
-            {moreOpen ? 'Less' : 'More'} <Drawing name="more" className="h-7.5 w-7.5 text-clay-ink" />
+            {moreOpen ? 'Less' : 'More'} <Drawing name="more" className="h-5 w-5" />
           </button>
         </div>
 
@@ -410,17 +404,15 @@ function LogForm({
                   today={today}
                   on={!picking && sameIntent(page.intent, next)}
                   label={page.intent.mode === 'preserve' ? `Keep ${shortDate(page.date)}` : undefined}
-                  pen={drawn === page.date}
-                  onClick={() => chooseDate(page.date, page.intent)}
+                  onClick={() => chooseDate(page.intent)}
                 />
               ))}
-              <Tile small on={picking || Boolean(ownDate)} label={ownDate ? `Pick a date, now ${shortDate(ownDate)}` : 'Pick a date'} onClick={() => { setPicking(true); setDrawn('pick'); setError(null); }}>
-                {ownDate ? <Drawing name="leaf" day={dayOf(ownDate)} /> : <Drawing name="pick" pen={drawn === 'pick'} />}
-                {ownDate ? monthOf(ownDate) : 'Pick'}
+              <Tile small on={picking || Boolean(ownDate)} label={ownDate ? `Pick a date, now ${shortDate(ownDate)}` : 'Pick a date'} onClick={() => { setPicking(true); setError(null); }}>
+                {ownDate ? <DayFace date={ownDate} /> : <><Drawing name="pick" className="h-5 w-5" />Pick</>}
               </Tile>
               {!needsDate && (
-                <Tile small on={!picking && noDate} label="No follow-up date" onClick={() => chooseDate('none', { mode: deal.followup_date ? 'clear' : 'preserve' })}>
-                  <Drawing name="none" pen={drawn === 'none'} />
+                <Tile small on={!picking && noDate} label="No follow-up date" onClick={() => chooseDate({ mode: deal.followup_date ? 'clear' : 'preserve' })}>
+                  <Drawing name="none" className="h-5 w-5" />
                   None
                 </Tile>
               )}

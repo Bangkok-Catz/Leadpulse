@@ -63,7 +63,7 @@ export default function InteractionThread({
   if (!meetings.length) {
     return (
       <div className="grid justify-items-center gap-2 rounded-xl border border-dashed border-clay-hairline px-4 py-6">
-        <Drawing name="dm" className="h-12 w-12 text-clay-ink" />
+        <Drawing name="dm" className="h-7 w-7 text-clay-muted" />
         <p className="text-sm text-clay-muted">Nothing logged yet</p>
       </div>
     );
@@ -87,7 +87,7 @@ export default function InteractionThread({
             onClick={() => setOpenId(m.id)}
             className="w-full flex items-start gap-3 rounded-xl border border-clay-hairline bg-white dark:bg-clay-card px-3 py-3 text-left active:bg-clay-surface transition-colors min-h-[44px]"
           >
-            <Drawing name={artOf(m)} bold className="h-8 w-8 text-clay-ink" />
+            <Drawing name={artOf(m)} className="h-5 w-5 text-clay-ink" />
             <span className="flex-1 min-w-0">
               <span className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-clay-ink truncate">
@@ -124,7 +124,7 @@ export default function InteractionThread({
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold text-clay-ink flex items-center gap-2">
-                <Drawing name={artOf(openMeeting)} bold className="h-8 w-8" />
+                <Drawing name={artOf(openMeeting)} className="h-5 w-5" />
                 {MEETING_TYPE_LABELS[openMeeting.type]}
               </h3>
               <button onClick={() => setOpenId(null)} className="p-2 text-clay-muted active:bg-clay-surface rounded-lg" aria-label="Close">

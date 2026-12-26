@@ -9,7 +9,7 @@ import { Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import type { Deal } from '@/types/crm';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
-import DayTile, { Tile, shortDate } from '@/components/art/Tile';
+import DayTile, { DayFace, Tile, shortDate } from '@/components/art/Tile';
 import { Chip, CloseButton, field, focusRing } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
 import { readBaht } from '@/utils/baht';
@@ -46,7 +46,7 @@ interface ExitDealModalProps {
 
 const LOOK: Record<ExitKind, { title: string; button: string; art: DrawingName }> = {
   won: { title: 'Won', button: 'Mark won', art: 'won' },
-  lost: { title: 'Lost', button: 'Mark lost', art: 'none' },
+  lost: { title: 'Lost', button: 'Mark lost', art: 'lost' },
   park: { title: 'Park', button: 'Park deal', art: 'park' },
 };
 
@@ -136,7 +136,7 @@ export default function ExitDealModal({ deal, kind, onCancel, onConfirm }: ExitD
       <form onSubmit={handleSubmit} aria-label={`${look.title} · ${deal.client}`} className="flex min-h-0 flex-1 flex-col text-clay-ink">
         <div className="flex items-center justify-between gap-2 px-4 pt-4">
           <h2 className="flex min-w-0 items-center gap-2.5">
-            <Drawing name={look.art} className="h-11 w-11" pen={kind === 'won'} />
+            <Drawing name={look.art} className="h-7 w-7" />
             <span className="min-w-0">
               <span className="block text-lg font-semibold leading-tight">{look.title}</span>
               <span className="block truncate text-sm text-clay-muted">{deal.client}</span>
@@ -171,12 +171,12 @@ export default function ExitDealModal({ deal, kind, onCancel, onConfirm }: ExitD
               </div>
 
               <div role="group" aria-label="How is it paid?" className="grid grid-cols-2 gap-2">
-                <Tile on={paid === 'invoice'} onClick={() => { setPaid('invoice'); setError(null); }} className="gap-1 pb-2 pt-3">
-                  <Drawing name="sales" className="h-12 w-12" />
+                <Tile on={paid === 'invoice'} onClick={() => { setPaid('invoice'); setError(null); }} className="gap-1.5 py-3">
+                  <Drawing name="sales" />
                   Invoice
                 </Tile>
-                <Tile on={paid === 'consignment'} onClick={() => { setPaid('consignment'); setError(null); }} className="gap-1 pb-2 pt-3">
-                  <Drawing name="shelf" className="h-12 w-12" />
+                <Tile on={paid === 'consignment'} onClick={() => { setPaid('consignment'); setError(null); }} className="gap-1.5 py-3">
+                  <Drawing name="shelf" />
                   Consignment
                 </Tile>
               </div>
@@ -191,7 +191,7 @@ export default function ExitDealModal({ deal, kind, onCancel, onConfirm }: ExitD
 
               <div className="flex min-h-11 justify-end text-[15px] text-clay-muted">
                 <button type="button" onClick={() => setMoreOpen(open => !open)} aria-expanded={moreOpen} className={clsx('flex min-h-11 items-center gap-2 rounded-lg pl-2', focusRing)}>
-                  {moreOpen ? 'Less' : 'More'} <Drawing name="more" className="h-7.5 w-7.5 text-clay-ink" />
+                  {moreOpen ? 'Less' : 'More'} <Drawing name="more" className="h-5 w-5" />
                 </button>
               </div>
               {moreOpen && (
@@ -226,8 +226,7 @@ export default function ExitDealModal({ deal, kind, onCancel, onConfirm }: ExitD
                     <DayTile key={page} date={page} today={today} on={!picking && revisitDate === page} onClick={() => { setPicking(false); setRevisitDate(page); setError(null); }} />
                   ))}
                   <Tile small on={picking || Boolean(ownDate)} label={ownDate ? `Pick a date, now ${shortDate(ownDate)}` : 'Pick a date'} onClick={() => { setPicking(true); setRevisitDate(ownDate ?? ''); setError(null); }}>
-                    {ownDate ? <Drawing name="leaf" day={Number(ownDate.slice(8, 10))} /> : <Drawing name="pick" />}
-                    {ownDate ? shortDate(ownDate).split(' ')[1] : 'Pick'}
+                    {ownDate ? <DayFace date={ownDate} /> : <><Drawing name="pick" className="h-5 w-5" />Pick</>}
                   </Tile>
                 </div>
                 {picking && (
