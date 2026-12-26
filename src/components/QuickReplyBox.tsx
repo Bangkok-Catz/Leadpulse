@@ -7,16 +7,18 @@
 import { useState } from 'react';
 import type { Deal } from '@/types/crm';
 import * as crm from '@/lib/crm';
+import { contactDatesBefore } from '@/lib/undo-touch';
 import { useCrm } from '@/components/CrmProvider';
-import { useToast } from '@/components/ToastProvider';
+import { useLoggedNote } from '@/components/LoggedNote';
 import Drawing from '@/components/art/Drawing';
 import ActionButton from '@/components/ActionButton';
 import { localDateKey } from '@/utils/deal-board';
+import { QUICK } from '@/utils/quick-log';
 import { REPLY_CHANNELS, buildQuickReply, type ReplyChannel } from '@/utils/quick-reply';
 
 export default function QuickReplyBox({ deal }: { deal: Deal }) {
-  const { addMeeting, logActivity, refresh } = useCrm();
-  const { addToast } = useToast();
+  const { addMeeting, logActivity, refresh, companies } = useCrm();
+  const { showLogged } = useLoggedNote();
   const [open, setOpen] = useState(false);
   const [words, setWords] = useState('');
   const [channel, setChannel] = useState<ReplyChannel>('dm');
@@ -31,17 +33,24 @@ export default function QuickReplyBox({ deal }: { deal: Deal }) {
     setSaving(true);
     setError(null);
     try {
-      await addMeeting(reply.meeting);
-      if (Object.keys(reply.dealPatch).length > 0) {
+      const company = companies.find(c => c.id === deal.company_id);
+      const touch = await addMeeting(reply.meeting);
+      const changes = Object.keys(reply.dealPatch).length > 0;
+      let activityId: string | null = null;
+      if (changes) {
         // The words are the point: if this write fails, say so rather than look saved.
         await crm.updateDealIfUnchanged(deal.id, deal.updated_at, reply.dealPatch);
-        logActivity({ type: 'edit', entity: 'deal', entityId: deal.id, label: '💬 Reply pasted', description: `${deal.client} reply saved`, undoPayload: reply.before });
+        activityId = logActivity({ type: 'edit', entity: 'deal', entityId: deal.id, label: '💬 Reply pasted', description: `${deal.client} reply saved`, undoPayload: reply.before });
       }
       await refresh();
       setWords('');
       setSaved(true);
       setOpen(false);
-      addToast('Reply saved');
+      showLogged({
+        art: 'reply', name: company?.name ?? deal.client, what: `${QUICK.reply.label} · Your move`,
+        meetingId: touch && 'id' in touch ? touch.id : null, rewardMeetingId: null, dealId: deal.id, activityId,
+        before: changes ? reply.before : {}, ...contactDatesBefore(company, []),
+      });
     } catch {
       setError('Could not save the reply. Check the deal and try again.');
     } finally {

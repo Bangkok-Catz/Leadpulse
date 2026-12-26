@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { Deal } from '@/types/crm';
 
 const crmMocks = vi.hoisted(() => ({ updateDealIfUnchanged: vi.fn() }));
 vi.mock('@/lib/crm', () => crmMocks);
-const provider = vi.hoisted(() => ({ addMeeting: vi.fn(), logActivity: vi.fn(), refresh: vi.fn() }));
+const provider = vi.hoisted(() => ({ addMeeting: vi.fn(), logActivity: vi.fn(), refresh: vi.fn(), undoActivity: vi.fn(), companies: [], deals: [] }));
 vi.mock('@/components/CrmProvider', () => ({ useCrm: () => provider }));
 const addToast = vi.hoisted(() => vi.fn());
 vi.mock('@/components/ToastProvider', () => ({ useToast: () => ({ addToast }) }));
 
+import { LoggedNoteProvider } from './LoggedNote';
 import QuickReplyBox from './QuickReplyBox';
 
 const deal: Deal = {
@@ -29,7 +30,7 @@ describe('QuickReplyBox', () => {
   afterEach(cleanup);
 
   const openBox = () => {
-    render(<QuickReplyBox deal={deal} />);
+    render(<QuickReplyBox deal={deal} />, { wrapper: LoggedNoteProvider });
     expect(screen.queryByRole('textbox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'They replied' }));
     return screen.getByRole('textbox') as HTMLTextAreaElement;
@@ -46,13 +47,13 @@ describe('QuickReplyBox', () => {
     fireEvent.change(box, { target: { value: 'Please quote 20 kg.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save reply' }));
 
-    await waitFor(() => expect(addToast).toHaveBeenCalled());
+    expect((await screen.findByTestId('logged-note')).textContent).toContain('Alpha BakeryThey replied · Your move');
     expect(provider.addMeeting).toHaveBeenCalledWith(expect.objectContaining({ deal_id: 'd1', direction: 'inbound', type: 'dm' }));
     expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledWith('d1', deal.updated_at, { buyer_reply: 'Please quote 20 kg.' });
     expect(provider.logActivity).toHaveBeenCalledWith(expect.objectContaining({ undoPayload: { buyer_reply: null } }));
     // Back to one line, and empty when it is opened again.
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByRole('status').textContent).toBe('Saved');
+    expect(within(screen.getByTestId('quick-reply-box')).getByRole('status').textContent).toBe('Saved');
     fireEvent.click(screen.getByRole('button', { name: /They replied/ }));
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
   });

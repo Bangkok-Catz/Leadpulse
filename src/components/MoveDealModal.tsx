@@ -9,12 +9,12 @@ import { useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import * as crm from '@/lib/crm';
-import { undoTouch, type SavedTouch } from '@/lib/undo-touch';
+import { contactDatesBefore, type SavedTouch } from '@/lib/undo-touch';
 import { useCrm } from '@/components/CrmProvider';
-import { useToast } from '@/components/ToastProvider';
+import { useLoggedNote } from '@/components/LoggedNote';
 import LaneIcon from '@/components/LaneIcon';
-import Drawing from '@/components/art/Drawing';
-import { Tile, shortDate } from '@/components/art/Tile';
+import Drawing, { LANE_ART, TOUCH_ART } from '@/components/art/Drawing';
+import { Tile } from '@/components/art/Tile';
 import NextDates from '@/components/log/NextDates';
 import WhoView, { CloseButton, WhoAvatar, field, focusRing, FormBody } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
@@ -24,7 +24,7 @@ import { localDateKey } from '@/utils/deal-board';
 import type { ScheduleIntent } from '@/utils/deal-schedule';
 import { WORKFLOW_BY_ID, getWorkflowAction } from '@/utils/deal-workflow';
 import {
-  HOW, MOVE_STEPS, buildMove, contactDatesBefore, howChoices, moveDates, nextStep, startHow, stepNeedsDate, stepWords, suggestedAction,
+  HOW, MOVE_STEPS, buildMove, howChoices, moveDates, nextStep, startHow, stepNeedsDate, stepWords, suggestedAction,
   touchOf, touchedToday, type BuiltMove, type MoveHow, type MoveStep,
 } from '@/utils/move-deal';
 import { dateOf, likelyPerson, peopleAt } from '@/utils/touch-form';
@@ -45,8 +45,8 @@ const EXITS: readonly { kind: ExitKind; word: string }[] = [
 ];
 
 export default function MoveDealModal({ deal: opened, step: dropped, onClose, onMoved, onExit }: MoveDealModalProps) {
-  const { deals, contacts, companies, meetings, addMeeting, refresh, logActivity, undoActivity } = useCrm();
-  const { addToast } = useToast();
+  const { deals, contacts, companies, meetings, addMeeting, refresh, logActivity } = useCrm();
+  const { showLogged } = useLoggedNote();
   const today = localDateKey();
   // The newest copy, so a second try after someone else's change is checked against that change.
   const deal = deals.find(item => item.id === opened.id) ?? opened;
@@ -97,19 +97,11 @@ export default function MoveDealModal({ deal: opened, step: dropped, onClose, on
   };
 
   const finish = (saved: SavedTouch, built: BuiltMove, when: string | null) => {
-    addToast(
-      `${built.moved ? stepWords(step) : 'Saved'} · ${name}${when ? ` · next ${shortDate(when)}` : ''}`,
-      'success',
-      {
-        label: 'Undo',
-        onClick: () => {
-          undoTouch(saved, undoActivity)
-            .then(() => addToast('Undone'))
-            .catch(err => addToast(`Could not undo: ${err instanceof Error ? err.message : 'unknown error'}`, 'error'))
-            .finally(() => { void refresh(); });
-        },
-      },
-    );
+    showLogged({
+      ...saved,
+      art: built.moved ? LANE_ART[step] : built.meeting ? TOUCH_ART[built.meeting.type] : 'move',
+      name, what: built.moved ? stepWords(step) : 'Saved', next: when,
+    });
     if (built.moved) onMoved(step);
     onClose();
   };

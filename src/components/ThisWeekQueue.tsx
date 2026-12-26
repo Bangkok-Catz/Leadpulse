@@ -22,7 +22,8 @@ import { useToast } from '@/components/ToastProvider';
 import { useCelebrate } from '@/components/game/Celebrate';
 import GameBar, { type MonthGoal } from '@/components/game/GameBar';
 import QuestList, { ListNote, type QuestView } from '@/components/game/QuestList';
-import { LoggedNote, useQuickLog } from '@/components/game/QuickLog';
+import { useLoggedNote } from '@/components/LoggedNote';
+import { useQuickLog } from '@/components/game/QuickLog';
 import type { AfterLog } from '@/lib/undo-touch';
 import { BadgeGrid, GameBoard, PointsRules, type BoardToken } from '@/components/game/GameBoard';
 import { LeadTools, useLeadActions } from '@/components/LeadActions';
@@ -120,10 +121,10 @@ export default function ThisWeekQueue({
   const { addToast } = useToast();
   const { fire } = useCelebrate();
   const leadActions = useLeadActions(today);
-  const quickLog = useQuickLog(today);
+  const { cheer: say } = useLoggedNote();
   const [sweepOpen, setSweepOpen] = useState(false);
   const sweepCount = useSweepCount();
-  const { log: logQuick, busy: quickBusy } = quickLog;
+  const { log: logQuick, busy: quickBusy } = useQuickLog(today);
 
   const dealsById = useMemo(() => new Map(deals.map(d => [d.id, d])), [deals]);
   const companiesById = useMemo(() => new Map(companies.map(c => [c.id, c])), [companies]);
@@ -388,28 +389,28 @@ export default function ThisWeekQueue({
       if (e.type === 'streak') {
         setPulse(p => ({ ...p, streak: p.streak + 1 }));
         fire('embers', anchors.current.streak);
-        addToast(`Streak: ${e.days} ${e.days === 1 ? 'day' : 'days'}`);
+        say(`Streak: ${e.days} ${e.days === 1 ? 'day' : 'days'}`);
         cheer(2200);
       } else if (e.type === 'run') {
         setPulse(p => ({ ...p, run: p.run + 1 }));
         fire('confetti');
-        addToast(`Today's run done: ${RUN_SIZE} touches`);
+        say(`Today's run done: ${RUN_SIZE} touches`);
         cheer(4500);
       } else if (e.type === 'best-week') {
         setPulse(p => ({ ...p, best: p.best + 1 }));
         fire('gold', anchors.current.points);
-        addToast(`New best week: ${e.count} touches`);
+        say(`New best week: ${e.count} touches`);
         cheer(3000);
       } else if (e.type === 'badge') {
         setFresh(new Set(e.ids));
         for (const id of e.ids) fire('gold', document.querySelector(`[data-badge="${id}"]`));
         const names = e.ids.map(id => badgeList.find(b => b.id === id)?.name).filter(Boolean).join(', ');
-        addToast(`Badge unlocked: ${names}`);
+        say(`Badge unlocked: ${names}`);
         cheer(3000);
       } else if (e.type === 'won') {
         setPulse(p => ({ ...p, won: p.won + 1 }));
         fire('coins', anchors.current.goal ?? document.querySelector('[data-testid="game-board"]'));
-        addToast(`Deal won · +${POINTS.won} pts`);
+        say(`Deal won · +${POINTS.won} pts`);
         cheer(4000);
       }
     }
@@ -529,15 +530,6 @@ export default function ThisWeekQueue({
         </div>
       </div>
       <ReachOutSweep open={sweepOpen} onClose={() => setSweepOpen(false)} />
-      {quickLog.last && (
-        <LoggedNote
-          entry={quickLog.last}
-          today={today}
-          onFollowup={days => { void quickLog.setFollowup(days); }}
-          onUndo={() => { void quickLog.undo(); }}
-          onClose={quickLog.close}
-        />
-      )}
     </div>
   );
 }

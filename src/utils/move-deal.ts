@@ -3,7 +3,7 @@
 // and what a move saves. A touch is logged only when Pat says how it happened: moving a card
 // is never a message by itself.
 
-import type { Company, Contact, Deal, DealWorkflowAction, Meeting } from '@/types/crm';
+import type { Deal, DealWorkflowAction, Meeting } from '@/types/crm';
 import type { DrawingName } from '@/components/art/Drawing';
 import { scheduleUpdateForIntent, validateScheduleIntent, type ScheduleIntent } from './deal-schedule';
 import { WORKFLOW_BY_ID, addDaysToDateKey, getWorkflowAction, stageFromWorkflow } from './deal-workflow';
@@ -150,13 +150,4 @@ export function buildMove(draft: MoveDraft): BuiltMove {
   for (const key of Object.keys(patch)) before[key] = (deal as unknown as Record<string, unknown>)[key] ?? null;
 
   return { dealPatch: patch, before: before as Partial<Deal>, meeting: logged ? logged.meeting : null, moved };
-}
-
-/** What Undo puts back on the account and its people after a touch. */
-export function contactDatesBefore(company: Company | undefined, people: readonly Contact[]) {
-  return {
-    companyId: company?.id ?? null,
-    companyBefore: company ? { last_contact_date: company.last_contact_date ?? null } : null,
-    peopleBefore: people.map(({ id, last_contacted_date }) => ({ id, last_contacted_date: last_contacted_date ?? null })),
-  };
 }

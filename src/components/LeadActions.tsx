@@ -10,20 +10,26 @@ import { useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { Mail, MapPin, MessageCircle, Phone, type LucideIcon } from 'lucide-react';
-import type { Deal, MeetingType } from '@/types/crm';
+import type { Deal, Meeting, MeetingType } from '@/types/crm';
 import { useCrm } from '@/components/CrmProvider';
+import { DATE_NOT_SAVED, useLoggedNote } from '@/components/LoggedNote';
 import { useToast } from '@/components/ToastProvider';
+import { TOUCH_ART } from '@/components/art/Drawing';
 import * as crm from '@/lib/crm';
+import { contactDatesBefore } from '@/lib/undo-touch';
 import { buildCloseUpdate } from '@/utils/deal-close';
 import { dayLabel as day } from '@/utils/proposals';
 import { TOUCH_LIMIT, notNowDate, touchLabel, type Lead } from '@/utils/prospecting';
-import { buildLeadTouch } from '@/utils/lead-action';
+import { buildLeadTouch, leadDates } from '@/utils/lead-action';
+import { QUICK } from '@/utils/quick-log';
 
 const ROUTE_ICON: Record<MeetingType, LucideIcon> = {
   dm: MessageCircle, call: Phone, email: Mail, meeting: MapPin,
   sample_sent: MapPin, note: MessageCircle, nudge: MessageCircle, reward: MessageCircle,
 };
 const LOG_LABEL: Partial<Record<MeetingType, string>> = { call: 'Log call', meeting: 'Log visit' };
+/** What the note says was done. */
+const DID: Partial<Record<MeetingType, string>> = { call: QUICK.call.label, email: QUICK.email.label, meeting: QUICK.visit.label };
 
 const btn = 'inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-clay-hairline px-2.5 text-xs font-medium text-clay-ink transition-transform duration-150 ease-out hover:border-clay-lavender active:scale-[0.97] disabled:opacity-50';
 
@@ -63,14 +69,15 @@ export function LeadTools({ lead, today, busy, onPark, onClosedDown }: {
 
 /** Logging a lead's touch in one tap, and parking a lead. Shared by This week's rows. */
 export function useLeadActions(today: string) {
-  const { addMeeting, refresh, logActivity } = useCrm();
+  const { addMeeting, refresh, logActivity, companies } = useCrm();
   const { addToast } = useToast();
+  const { showLogged } = useLoggedNote();
   const [busy, setBusy] = useState<string | null>(null);
 
   const saveDeal = async (deal: Deal, updates: Partial<Deal>, label: string, description: string) => {
     await crm.updateDealIfUnchanged(deal.id, deal.updated_at, updates);
     await refresh();
-    logActivity({
+    return logActivity({
       type: 'edit', entity: 'deal', entityId: deal.id, label, description,
       undoPayload: {
         workflow_action: deal.workflow_action ?? null, stage: deal.stage, followup_date: deal.followup_date ?? null,
@@ -81,26 +88,43 @@ export function useLeadActions(today: string) {
   };
 
   // One tap: the touch is saved like the log form saves it, then the deal waits on a reply
-  // with the next touch dated. If the deal update fails, the touch is still saved and said so.
+  // with the next touch dated. The note says which touch it was, with later dates and Undo. If
+  // the deal update fails, the touch is still saved and the note says so.
   const log = async (lead: Lead, type: MeetingType) => {
     const { deal } = lead;
     const touch = buildLeadTouch(lead, type, today);
     setBusy(deal.id);
+    let saved: Meeting | void;
     try {
-      await addMeeting(touch.meeting);
+      saved = await addMeeting(touch.meeting);
     } catch (err) {
       addToast(`Could not log the touch: ${err instanceof Error ? err.message : 'unknown error'}`, 'error');
       setBusy(null);
       return;
     }
+    let activityId: string | null = null;
+    let moved = false;
     try {
-      await saveDeal(deal, touch.dealPatch, 'Touch logged', `${deal.client}: ${touch.title}`);
-      addToast(lead.next >= TOUCH_LIMIT ? 'Last touch logged' : `Touch ${lead.next} logged · next ${day(touch.followupDate)}`);
+      activityId = await saveDeal(deal, touch.dealPatch, 'Touch logged', `${deal.client}: ${touch.title}`);
+      moved = true;
     } catch (err) {
-      addToast(`Touch saved, but the next date didn't update. Open the deal to set it. ${err instanceof Error ? err.message : ''}`, 'error');
-    } finally {
-      setBusy(null);
+      console.error('Touch saved, but the deal did not update:', err);
     }
+    setBusy(null);
+    showLogged({
+      art: TOUCH_ART[type],
+      name: lead.company.name,
+      what: `Touch ${lead.next} · ${DID[type] ?? QUICK.dm.label}`,
+      next: moved ? touch.followupDate : undefined,
+      dates: leadDates(lead, today),
+      problem: moved ? null : DATE_NOT_SAVED,
+      meetingId: saved && 'id' in saved ? saved.id : null,
+      rewardMeetingId: null,
+      dealId: deal.id,
+      activityId,
+      before: moved ? touch.before : {},
+      ...contactDatesBefore(companies.find(c => c.id === lead.company.id) ?? lead.company, lead.route.contact ? [lead.route.contact] : []),
+    });
   };
 
   const park = async (lead: Lead, why: 'not_now' | 'not_fit') => {

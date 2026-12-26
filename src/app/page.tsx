@@ -8,7 +8,6 @@ import LogInteractionModal from '@/components/LogInteractionModal';
 import ThisWeekQueue from '@/components/ThisWeekQueue';
 import { CelebrateProvider } from '@/components/game/Celebrate';
 import { PageTransition } from '@/components/motion';
-import { useToast } from '@/components/ToastProvider';
 import { useFind } from '@/components/find-context';
 import * as crm from '@/lib/crm';
 import type { Company } from '@/types/crm';
@@ -47,7 +46,6 @@ export default function TodayPage() {
     refresh,
   } = useCrm();
 
-  const { addToast } = useToast();
   const { openDeal } = useFind();
   const todayKey = useBusinessDateKey();
   const headerDate = formatBangkokWeekdayDate();
@@ -115,8 +113,8 @@ export default function TodayPage() {
   };
 
   // A check-in logged here is a retention touch: move the account's saved check-in date
-  // (otherwise it stays overdue) and run the reward draw, as /retention used to.
-  // Returns the dates it replaced and the reward it saved, so a one-tap Undo can take both back.
+  // (otherwise it stays overdue) and run the reward draw, as /retention used to. The gift it
+  // draws is only an idea: it is recorded when Pat says it was done, in the note after the log.
   const recordCheckIn = async (companyId: string, dealId: string | null): Promise<AfterLog | null> => {
     const company = companies.find((c) => c.id === companyId);
     const tier = retentionSignals.find((s) => s.companyId === companyId)?.tier;
@@ -128,35 +126,37 @@ export default function TodayPage() {
     const plan = planRetentionTouch({ company, tier, orderCount, today: todayKey });
     if (!plan) return null;
     let before: Partial<Company> | null = null;
+    let problem: string | null = null;
     try {
       await crm.updateCompany(companyId, plan.companyPatch);
       before = { last_human_touch: company.last_human_touch ?? null, next_touch_due: company.next_touch_due ?? null };
     } catch (err) {
       console.error('Interaction saved, but the check-in date did not update:', err);
-      addToast('Logged, but the next check-in date did not update', 'error');
+      problem = 'The next check-in date did not update.';
     }
     const option = plan.reward?.option;
-    if (!option) return { companyBefore: before, rewardMeetingId: null };
-    addToast(`Reward idea for ${company.name}: ${option.label}`);
-    let rewardMeetingId: string | null = null;
-    try {
-      const reward = await addMeeting({
-        description: `Surprise reward (${plan.reward!.trigger}): ${option.label}`,
-        type: 'reward',
-        date: todayKey,
-        company_id: companyId,
-        contact_ids: [],
-        deal_id: dealId,
-        product: null,
-        summary: option.note,
-        outcome: 'positive',
-        followup_date: null,
-      });
-      rewardMeetingId = reward && 'id' in reward ? reward.id : null;
-    } catch (err) {
-      console.error('Interaction saved, but reward audit logging failed:', err);
-    }
-    return { companyBefore: before, rewardMeetingId };
+    return {
+      companyBefore: before,
+      problem,
+      idea: option ? {
+        label: option.label,
+        save: async () => {
+          const reward = await addMeeting({
+            description: `Surprise reward (${plan.reward!.trigger}): ${option.label}`,
+            type: 'reward',
+            date: todayKey,
+            company_id: companyId,
+            contact_ids: [],
+            deal_id: dealId,
+            product: null,
+            summary: option.note,
+            outcome: 'positive',
+            followup_date: null,
+          });
+          return reward && 'id' in reward ? reward.id : null;
+        },
+      } : null,
+    };
   };
 
   return (

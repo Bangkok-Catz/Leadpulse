@@ -6,6 +6,7 @@ import Sidebar from '@/components/Sidebar';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { CrmProvider } from '@/components/CrmProvider';
 import { ToastProvider } from '@/components/ToastProvider';
+import { LoggedNoteProvider } from '@/components/LoggedNote';
 import { MotionRoot } from '@/components/motion';
 
 const inter = Inter({ subsets: ['latin'] });
@@ -64,14 +65,16 @@ export default function RootLayout({
           <MotionRoot>
             <CrmProvider>
               <ToastProvider>
-                <FindOrAddProvider>
-                  <div className="flex h-dvh overflow-hidden bg-clay-canvas text-clay-body">
-                    <Sidebar />
-                    <main className="flex-1 overflow-y-auto pt-14 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:py-0">
-                      {children}
-                    </main>
-                  </div>
-                </FindOrAddProvider>
+                <LoggedNoteProvider>
+                  <FindOrAddProvider>
+                    <div className="flex h-dvh overflow-hidden bg-clay-canvas text-clay-body">
+                      <Sidebar />
+                      <main className="flex-1 overflow-y-auto pt-14 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:py-0">
+                        {children}
+                      </main>
+                    </div>
+                  </FindOrAddProvider>
+                </LoggedNoteProvider>
               </ToastProvider>
             </CrmProvider>
           </MotionRoot>

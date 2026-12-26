@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Deal } from '@/types/crm';
+import { LoggedNoteProvider } from './LoggedNote';
 import MoveDealModal from './MoveDealModal';
 import { localDateKey } from '@/utils/deal-board';
 import { addDaysToDateKey } from '@/utils/deal-workflow';
@@ -25,7 +26,7 @@ vi.mock('@/components/CrmProvider', () => ({
 
 const open = (props: Partial<React.ComponentProps<typeof MoveDealModal>> = {}) => {
   const handlers = { onClose: vi.fn(), onMoved: vi.fn(), onExit: vi.fn() };
-  render(<MoveDealModal deal={deal} {...handlers} {...props} />);
+  render(<MoveDealModal deal={deal} {...handlers} {...props} />, { wrapper: LoggedNoteProvider });
   return handlers;
 };
 const steps = () => within(screen.getByRole('group', { name: 'Where is it now?' }));
@@ -54,7 +55,8 @@ describe('moving a deal in plain words', () => {
     expect(mocks.update).toHaveBeenCalledWith('deal-1', 'v1', expect.objectContaining({ workflow_action: 'reply', followup_date: addDaysToDateKey(localDateKey(), 2) }));
     expect(mocks.addMeeting).toHaveBeenCalledWith(expect.objectContaining({ type: 'dm', direction: 'outbound' }));
     expect(onMoved).toHaveBeenCalledWith('reply');
-    expect(mocks.toast.mock.calls[0][2]).toMatchObject({ label: 'Undo' });
+    expect(screen.getByTestId('logged-note').textContent).toContain('Synthetic BakeryWaiting for reply · Next');
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
   });
 
   it('only moves when nothing happened', async () => {
