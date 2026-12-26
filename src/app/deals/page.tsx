@@ -8,6 +8,7 @@ import { useFind } from '@/components/find-context';
 import { useSearchParams } from 'next/navigation';
 import { useQuerySelection } from '@/hooks/useQuerySelection';
 import ProspectsTab from '@/components/ProspectsTab';
+import { TryAgainEntry } from '@/components/pipeline/TryAgain';
 import ReachOutSweep, { useSweepCount } from '@/components/ReachOutSweep';
 import PipelineToolbar from '@/components/pipeline/PipelineToolbar';
 import { ChannelSelect } from '@/components/channel/MainChannel';
@@ -682,6 +683,7 @@ function DealsBoard() {
           <div className="mb-3">
             <GameBoard counts={stopCounts} tokens={movedToday} onStop={showStop} link={null} />
           </div>
+          <TryAgainEntry />
           <PipelineToolbar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}

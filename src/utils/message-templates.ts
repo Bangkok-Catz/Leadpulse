@@ -10,6 +10,7 @@ import { classifyCompanyRole, type ClassifiableCompany, type CompanyRole } from 
 export type TemplateKind =
   | 'first_approach'
   | 'nudge'
+  | 'try_again'
   | 'confirm_receipt'
   | 'nudge_receipt'
   | 'test_plan'
@@ -22,13 +23,14 @@ export type TemplateKind =
 export type DraftLanguage = 'english' | 'thai';
 
 export const TEMPLATE_KINDS: TemplateKind[] = [
-  'first_approach', 'nudge', 'confirm_receipt', 'nudge_receipt', 'test_plan', 'nudge_plan', 'test_result', 'nudge_test',
+  'first_approach', 'nudge', 'try_again', 'confirm_receipt', 'nudge_receipt', 'test_plan', 'nudge_plan', 'test_result', 'nudge_test',
   'paid_trial', 'first_order_quote', 'check_in',
 ];
 
 export const TEMPLATE_LABEL: Record<TemplateKind, string> = {
   first_approach: 'First approach',
   nudge: 'Nudge: no reply to first approach',
+  try_again: 'Try again',
   confirm_receipt: 'Sample sent: did it arrive?',
   nudge_receipt: 'Nudge: sample sent, no word',
   test_plan: 'Sample arrived: which recipe?',
@@ -51,7 +53,7 @@ export function isNudge(kind: TemplateKind): boolean {
 }
 
 /** Situations whose wording names the buyer's menu item or recipe. */
-export const USES_APPLICATION: ReadonlySet<TemplateKind> = new Set(['first_approach', 'nudge', 'nudge_plan', 'test_result', 'nudge_test', 'first_order_quote']);
+export const USES_APPLICATION: ReadonlySet<TemplateKind> = new Set(['first_approach', 'nudge', 'try_again', 'nudge_plan', 'test_result', 'nudge_test', 'first_order_quote']);
 
 export interface SegmentPain {
   /** short name of the buyer segment */
@@ -174,6 +176,11 @@ export function buildDraft(input: DraftInput): Draft {
           `${hello} ทางทีมยังสนใจพิจารณา${ours}${app ? ` สำหรับ ${app}` : ''} อยู่ไหมครับ ${later}`,
           `${hello} ผมขอพักเรื่อง${ours}${app ? ` สำหรับ ${app}` : ''} ไว้ก่อนนะครับ หากในอนาคตสนใจ${app ? 'นำไปใช้กับเมนูนี้' : ''} ทักผมได้เลยครับ`,
         ])[step - 1] };
+      // Written after a month or more of silence: a fresh hello, not a chase.
+      case 'try_again':
+        return { subject: intro, body: `${hello} ผมแพทจาก ${BRAND} ครับ ก่อนหน้านี้ผมเคยติดต่อมาเรื่อง${product}${app && !trade ? ` สำหรับ ${app}` : ''} ครับ ${
+          milk ? 'หากช่วงนี้ทีมสนใจ ให้ผมส่งข้อมูลสินค้าให้ดูไหมครับ' : `หากช่วงนี้ทีมสนใจ ให้ผมส่ง${sample}${trade ? 'ให้ทีมพิจารณา' : 'ให้ทีมครัวลอง'}ไหมครับ`
+        }${milk ? '' : `\n\n${PROOF.thai}\n${WHOLESALE_LINK}`}` };
       case 'nudge_receipt':
         return { subject: `${BRAND} sample`, body: [
           `${hello} ขออนุญาตติดตามเรื่องตัวอย่าง${ours} ที่ส่งไปครับ ทางทีมได้รับเรียบร้อยไหมครับ`,
@@ -256,6 +263,11 @@ export function buildDraft(input: DraftInput): Draft {
         `${hello} would the team still be interested in assessing ${ours}${forApp}, ${later}`,
         `${hello} I'll leave the ${ours} discussion here for now. If it becomes relevant${forApp} later, you're welcome to message me.`,
       ])[step - 1] };
+    // Written after a month or more of silence: a fresh hello, not a chase.
+    case 'try_again':
+      return { subject: intro, body: `${hello} Pat from ${BRAND} here. I got in touch a while ago about our ${product}${app && !trade ? ` for ${app}` : ''}. If now is a better time, ${
+        milk ? 'would the product details be useful?' : `would you like me to send ${theSample} for your ${trade ? 'team to assess' : 'kitchen to try'}?`
+      }${milk ? '' : `\n\n${PROOF.english}\n${WHOLESALE_LINK}`}` };
     case 'nudge_receipt':
       return { subject: `Your ${BRAND} sample`, body: [
         `${hello} following up on the ${ours} sample I sent. Has your team received it?`,
@@ -321,6 +333,8 @@ export function defaultTemplateKind(input: {
   companyStatus?: string | null;
   sampleStatus?: string | null;
   sendCount?: number;
+  /** nothing sent for a month or more */
+  quiet?: boolean;
 }): TemplateKind {
   const chasing = (input.sendCount ?? 0) > 0;
   const customer = input.companyStatus === 'active_customer';
@@ -330,6 +344,7 @@ export function defaultTemplateKind(input: {
   if (input.lane === 'sample' || input.lane === 'testing') return chasing ? 'nudge_plan' : 'test_plan';
   if (input.lane === 'reschedule' && !customer) return chasing ? 'nudge_test' : 'test_result';
   if (customer) return 'check_in';
+  if (input.quiet) return 'try_again';
   return chasing ? 'nudge' : 'first_approach';
 }
 

@@ -201,7 +201,7 @@ describe('This week page', () => {
       deals: [
         makeDeal({ id: 'deal-a', title: 'Sample request', followup_date: today() }),
         makeDeal({ id: 'deal-b', title: 'Saved quote', followup_date: today() }),
-        makeDeal({ id: 'deal-parked', title: 'Parked one', workflow_action: 'parked', followup_date: today() }),
+        makeDeal({ id: 'deal-parked', title: 'Parked one', workflow_action: 'parked', followup_date: addDaysToDateKey(today(), 3) }),
         makeDeal({ id: 'deal-closed', title: 'Closed one', stage: 'closed_lost', followup_date: today() }),
       ],
     });

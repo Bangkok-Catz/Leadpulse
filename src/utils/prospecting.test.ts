@@ -118,4 +118,25 @@ describe('buildTodaysLeads', () => {
     const out = buildTodaysLeads({ deals: [deals[0]], companies, contacts, meetings: five, fits, today });
     expect(out.today[0]).toMatchObject({ touches: 5, next: 6, due: '2026-10-29' });
   });
+
+  it('brings a parked lead back on its day, ahead of the other new leads', () => {
+    const shelf = (followup_date: string | null) => deal('d-low', 'low', { workflow_action: 'parked', park_reason: 'Not now', followup_date });
+    const names = (d: Deal) => buildTodaysLeads({ deals: [deals[0], d], companies, contacts, meetings: [], fits, today }).today.map(l => l.company.id);
+    expect(names(shelf('2026-11-05'))).toEqual(['low', 'hi']);
+    expect(names(shelf('2026-11-07'))).toEqual(['hi']);
+    expect(names(shelf(null))).toEqual(['hi']);
+  });
+
+  it('gives a lead back after all five tries one last try', () => {
+    const five = ['2026-08-01', '2026-08-03', '2026-08-08', '2026-08-15', '2026-08-22'].map(d => sent('d-hi', d));
+    const back = { ...deals[0], workflow_action: 'parked' as const, park_reason: 'Not now', followup_date: '2026-11-05' };
+    expect(buildTodaysLeads({ deals: [back], companies, contacts, meetings: five, fits, today }).today[0]).toMatchObject({ next: 5, due: '2026-11-05' });
+  });
+
+  it('counts a visit, and a message logged on the account without a deal', () => {
+    const tries = [sent('d-hi', '2026-10-01', { deal_id: null, company_id: 'hi' }), sent('d-hi', '2026-10-05', { type: 'meeting' })];
+    expect(buildTodaysLeads({ deals: [deals[0]], companies, contacts, meetings: tries, fits, today }).today[0]).toMatchObject({ touches: 2, next: 3, lastTouch: '2026-10-05' });
+    const answered = [...tries, sent('d-hi', '2026-10-06', { deal_id: null, company_id: 'hi', direction: 'inbound' })];
+    expect(buildTodaysLeads({ deals: [deals[0]], companies, contacts, meetings: answered, fits, today }).today).toEqual([]);
+  });
 });

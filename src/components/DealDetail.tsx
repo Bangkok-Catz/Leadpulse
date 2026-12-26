@@ -39,6 +39,7 @@ import { formatBaht } from '@/utils/format';
 import { nudgeChipLabel } from '@/utils/deal-card';
 import { formatScheduleDate } from '@/utils/deal-schedule';
 import { lanePrefill } from '@/utils/lane-playbook';
+import { hasGoneQuiet, isOpenLead, triesSoFar } from '@/utils/prospecting';
 import { outreachLanguageLabel, outreachLanguageBadgeColor, outreachLanguageBasisLabel } from '@/utils/contact-identity';
 import LogInteractionModal from '@/components/LogInteractionModal';
 import CompanyLogo from '@/components/CompanyLogo';
@@ -78,6 +79,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
   const sendCount = useMemo(() => outboundSendCountForDeal(meetings, deal.id), [meetings, deal.id]);
   const derived = deriveNudge(deal, today, { sendCount });
   const dealCompany = useMemo(() => (deal.company_id ? companies.find(c => c.id === deal.company_id) : undefined), [deal.company_id, companies]);
+  const quiet = isOpenLead(deal, dealCompany, meetings, today) && hasGoneQuiet(triesSoFar(deal, meetings, today).lastTouch, today);
   // Facts that used to hide behind "Commercial details": visible at a glance under the title.
   // Priority only earns a place in the header when it's high.
   const headerFacts = [
@@ -799,6 +801,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
                   company={dealCompany}
                   contacts={contacts}
                   sendCount={sendCount}
+                  quiet={quiet}
                   onSaveApplication={dealCompany ? value => {
                     crm.updateCompany(dealCompany.id, { what_they_make: value || null })
                       .then(() => { addToast('Saved to the account'); onSaved(); })

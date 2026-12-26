@@ -8,7 +8,7 @@
 import type { Company, Contact, Deal, Meeting } from '../types/crm';
 import { buildCloseUpdate } from './deal-close.ts';
 import { splitToContact } from './to-contact.ts';
-import { bestRoute, isOpenLead, notNowDate, type Route } from './prospecting.ts';
+import { bestRoute, isOpenLead, leadTries, notNowDate, type Route } from './prospecting.ts';
 
 export type SweepChoice = 'keep' | 'not_now' | 'not_fit';
 
@@ -82,7 +82,7 @@ export function buildSweepPile(input: {
   for (const deal of splitToContact(input.deals, input.meetings).toContact) {
     if (deal.kept_at) continue;
     const company = deal.company_id ? companies.get(deal.company_id) : undefined;
-    if (!company || !isOpenLead(deal, company, input.meetings)) continue;
+    if (!company || !isOpenLead(deal, company, input.meetings) || leadTries(deal, input.meetings).length > 0) continue;
     pile.push({
       deal,
       company,

@@ -4,6 +4,7 @@ import { accountHealthScore } from './accountHealth';
 import { isCalendarDateKey, businessDaysBetween } from './business-time';
 import { currentDealSchedule } from './deal-schedule';
 import { isOnJourneyBoard } from './deal-workflow';
+import { isBack } from './parked';
 import { ACTIVE_REORDER_POLICY, accountTypeForPolicy } from './reorderPolicy';
 import { inRetentionSystem, nextTouchDue } from './retentionCadence';
 import type { HealthTier } from './accountHealth';
@@ -254,7 +255,8 @@ export function buildFollowupActions(input: BuildFollowupActionsInput): Attentio
   const actions: AttentionCandidate[] = [];
 
   for (const deal of input.deals) {
-    if (!isOnJourneyBoard(deal)) continue;
+    // A parked deal is due again on the date it was parked until (utils/parked.ts).
+    if (!isOnJourneyBoard(deal) && !isBack(deal, input.today)) continue;
     const schedule = currentDealSchedule(deal);
     const companyName = deal.company_id ? companiesById.get(deal.company_id)?.name ?? deal.client ?? null : deal.client ?? null;
     const holds = knownContactHolds(deal, contactsById);

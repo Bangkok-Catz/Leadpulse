@@ -23,6 +23,7 @@ import type { ScheduleIntent } from '@/utils/deal-schedule';
 import { localDateKey } from '@/utils/deal-board';
 import type { Found } from '@/utils/find-account';
 import { lanePrefill } from '@/utils/lane-playbook';
+import { awake, offShelf } from '@/utils/parked';
 import {
   automaticLane, buildTouch, dateOf, datePages, defaultNext, isClosedDeal, laneChoices, laneNeedsDate, likelyPerson,
   openDealsOf, peopleAt, touchChangeLabel, touchLabel, type BuiltTouch, type TouchKind,
@@ -93,7 +94,9 @@ function LogForm({
     const person = likelyPerson(startDeal, companies.find(c => c.id === startCompanyId), contacts);
     return person ? [person.id] : [];
   });
-  const deal = deals.find(item => item.id === dealId) ?? null;
+  // A parked deal whose date has come is worked like any open one.
+  const savedDeal = deals.find(item => item.id === dealId) ?? null;
+  const deal = savedDeal && awake(savedDeal, today);
   const company = companies.find(c => c.id === companyId);
   const people = contacts.filter(c => contactIds.includes(c.id));
   const name = company?.name ?? deal?.client ?? people[0]?.name ?? '';
@@ -187,6 +190,7 @@ function LogForm({
     let built: BuiltTouch;
     try {
       built = pending?.built ?? buildTouch({ kind, text, words, deal, companyId, contactIds, date, next, lane, nextAction, sampleStatus });
+      if (kind !== 'note') built = offShelf(savedDeal, built, today);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not log it.');
       return;

@@ -55,6 +55,17 @@ describe('buildDraft', () => {
     expect(buildDraft({ ...milk, kind: 'first_approach', trade: true }).body).toMatch(/Which customer group would you have in mind for it\?/);
   });
 
+  it('says hello again after a long silence, without chasing', () => {
+    const again = (over: object = {}) => buildDraft({ ...base, kind: 'try_again', contactName: 'Nok', application: 'croissants', ...over }).body;
+    expect(again()).toMatch(/^Hi Nok, Pat from VG Saveur here\. I got in touch a while ago about our dairy-free butter for croissants\. If now is a better time, .*the free 2 × 500g sample for your kitchen to try\?/);
+    expect(again({ trade: true })).toMatch(/for your team to assess\?/);
+    expect(again({ language: 'thai' })).toMatch(/ก่อนหน้านี้ผมเคยติดต่อมาเรื่องเนย dairy-free สำหรับ croissants/);
+    for (const language of ['english', 'thai']) expect(again({ language, product: 'Condensed Milk' })).not.toMatch(/free|500|ฟรี|St\. Regis/);
+    expect(hasBlanks(again({ application: null }))).toBe(false);
+    expect(defaultTemplateKind({ lane: 'reply', sendCount: 1, quiet: true })).toBe('try_again');
+    expect(defaultTemplateKind({ lane: 'sample', sendCount: 1, quiet: true })).toBe('nudge_receipt');
+  });
+
   it('drafts the nudge that matches the unanswered sends, and stops at the fourth', () => {
     const nudge = (sendCount: number) => buildDraft({ ...base, kind: 'nudge', application: 'croissants', sendCount }).body;
     // The first nudge repeats the sample that was offered and never sent.

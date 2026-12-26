@@ -42,6 +42,7 @@ export default function MessageDraft({
   company,
   contacts,
   sendCount = 0,
+  quiet = false,
   onLog,
   onSaveApplication,
   logChannel,
@@ -52,6 +53,8 @@ export default function MessageDraft({
   contacts: Contact[];
   /** unanswered sends on the deal so far; picks first approach or which nudge */
   sendCount?: number;
+  /** nothing sent for a month or more: starts with the Try again message */
+  quiet?: boolean;
   /** open the log form for this deal, set to the channel used and titled after the draft */
   onLog: (channel: DraftChannel, title: string) => void;
   /** keep what Pat typed as the account's "what they make", so the next draft starts with it */
@@ -80,7 +83,7 @@ export default function MessageDraft({
   const pain = useMemo(() => segmentPainFor(company), [company]);
   const trade = useMemo(() => isTradeAccount(company), [company]);
   const [kind, setKind] = useState<TemplateKind>(() => defaultTemplateKind({
-    lane: getWorkflowAction(deal), companyStatus: company?.status, sampleStatus: deal.sample_status, sendCount,
+    lane: getWorkflowAction(deal), companyStatus: company?.status, sampleStatus: deal.sample_status, sendCount, quiet,
   }));
   const [language, setLanguage] = useState<DraftLanguage>(() => defaultDraftLanguage({
     contactLanguage: person?.outreach_language, buyerReply: deal.buyer_reply, contactName: person?.name, contactPhone: phone, company,

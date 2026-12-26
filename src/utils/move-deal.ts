@@ -136,6 +136,7 @@ export function buildMove(draft: MoveDraft): BuiltMove {
     patch.workflow_action = step;
     patch.stage = stageFromWorkflow(step, deal.stage);
     if (deal.nudge_stage) patch.nudge_stage = null;
+    if (deal.park_reason) patch.park_reason = null;
     if (touch) patch.last_outcome = withJournalEntry(deal.last_outcome, eventOf(touch), step, draft.note.trim() || touchLabel(touch));
   }
   // They cannot test a sample they don't have.
