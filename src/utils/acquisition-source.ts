@@ -141,21 +141,3 @@ export function buildSourceFunnel(deals: Deal[], timelines?: ReadonlyMap<string,
   }
   return { total: deals.length, reached, lost, parked };
 }
-
-// ─── New deal form ───
-
-/** Key the deal form sends when Pat set or changed the company's source while adding a deal. */
-export const DEAL_FORM_SOURCE_KEY = 'company_acquisition';
-
-/**
- * Splits the deal form's company source change from the deal itself. The deal row has no
- * source column; the change is a patch for its company, or null when nothing changed.
- */
-export function splitDealFormSource<T extends { company_id?: string | null }>(data: T & { [DEAL_FORM_SOURCE_KEY]?: unknown }): {
-  deal: T;
-  companyPatch: { id: string; acquisition_source: AcquisitionSource | null; acquisition_campaign: string | null } | null;
-} {
-  const { [DEAL_FORM_SOURCE_KEY]: change, ...deal } = data;
-  if (!change || typeof change !== 'object' || !data.company_id) return { deal: deal as T, companyPatch: null };
-  return { deal: deal as T, companyPatch: { id: data.company_id, ...normalizeAcquisition(change as Record<string, unknown>) } };
-}

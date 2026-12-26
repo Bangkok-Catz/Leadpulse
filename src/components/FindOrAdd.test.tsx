@@ -9,9 +9,9 @@ const addToast = vi.hoisted(() => vi.fn());
 vi.mock('@/components/ToastProvider', () => ({ useToast: () => ({ addToast }) }));
 const crm = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('@/components/CrmProvider', () => ({ useCrm: () => crm.value }));
-vi.mock('@/components/CreateModal', () => ({
-  default: ({ isOpen, initialValues }: { isOpen: boolean; initialValues?: { company_id: string } }) =>
-    isOpen ? <div data-testid="new-deal">{initialValues?.company_id}</div> : null,
+vi.mock('@/components/NewDealModal', () => ({
+  default: ({ isOpen, companyId, onAdd }: { isOpen: boolean; companyId?: string; onAdd: (query: string) => void }) =>
+    isOpen ? <><div data-testid="new-deal">{companyId ?? 'who?'}</div><button onClick={() => onAdd('Brand New Bakery')}>Add from the deal</button></> : null,
 }));
 
 import { FindOrAddProvider } from './FindOrAdd';
@@ -34,8 +34,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function Sidebar() {
-  const { openFind } = useFind();
-  return <button onClick={openFind}>Sidebar find</button>;
+  const { openFind, openDeal } = useFind();
+  return <><button onClick={openFind}>Sidebar find</button><button onClick={() => openDeal()}>New deal</button></>;
 }
 const open = () => {
   render(<FindOrAddProvider><Sidebar /></FindOrAddProvider>);
@@ -87,6 +87,16 @@ describe('find or add', () => {
     type('second');
     tap('Start a deal with Second Test Cafe');
     expect(screen.getByTestId('new-deal').textContent).toBe('c2');
+  });
+
+  it('opens the new deal form from a page, and comes back to it after adding the account', async () => {
+    render(<FindOrAddProvider><Sidebar /></FindOrAddProvider>);
+    tap('New deal');
+    expect(screen.getByTestId('new-deal').textContent).toBe('who?');
+    tap('Add from the deal');
+    expect((screen.getByLabelText('Account name') as HTMLInputElement).value).toBe('Brand New Bakery');
+    tap('Add and start a deal');
+    await waitFor(() => expect(screen.getByTestId('new-deal').textContent).toBe('new'));
   });
 
   it('closes on a tap outside after a search, since nothing would be lost', async () => {

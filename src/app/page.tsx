@@ -4,12 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { MessageCircle, Plus } from 'lucide-react';
 import { Blob, type BlobState } from '@/components/blob';
 import { useCrm } from '@/components/CrmProvider';
-import CreateModal from '@/components/CreateModal';
 import LogInteractionModal from '@/components/LogInteractionModal';
 import ThisWeekQueue from '@/components/ThisWeekQueue';
 import { CelebrateProvider } from '@/components/game/Celebrate';
 import { PageTransition } from '@/components/motion';
 import { useToast } from '@/components/ToastProvider';
+import { useFind } from '@/components/find-context';
 import * as crm from '@/lib/crm';
 import type { Company } from '@/types/crm';
 import type { AfterLog } from '@/lib/undo-touch';
@@ -25,12 +25,10 @@ import { buildThisWeekQueue } from '@/utils/this-week-queue';
 import { distinctOrderCount, planRetentionTouch } from '@/utils/retention-touch';
 import { useBusinessDateKey } from '@/utils/useBusinessDateKey';
 import { formatBangkokWeekdayDate } from '@/utils/format';
-import { splitDealFormSource } from '@/utils/acquisition-source';
 import { fitOrders } from '@/utils/account-profile';
 import { buildTodaysLeads } from '@/utils/prospecting';
 
 export default function TodayPage() {
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isLogOpen, setIsLogOpen] = useState(false);
   const [logDealId, setLogDealId] = useState<string | undefined>();
   const [logCompanyId, setLogCompanyId] = useState<string | undefined>();
@@ -45,12 +43,12 @@ export default function TodayPage() {
     accountEventsUnavailable,
     loading,
     error,
-    createDeal,
     addMeeting,
     refresh,
   } = useCrm();
 
   const { addToast } = useToast();
+  const { openDeal } = useFind();
   const todayKey = useBusinessDateKey();
   const headerDate = formatBangkokWeekdayDate();
   // Preserve /retention's UTC health/cadence input; its mixed date boundary is pinned in tests.
@@ -105,17 +103,6 @@ export default function TodayPage() {
   // Funding and PR steps from the Growth page; This week shows the late and this-week ones.
   const { items: growthItems } = useGrowthItems();
   const growthDue = useMemo(() => growthDueThisWeek(growthItems, todayKey), [growthItems, todayKey]);
-
-  const handleCreate = async (data: Parameters<typeof createDeal>[0]) => {
-    // A source set while adding the deal belongs to its company; save it first so the
-    // refresh after the deal is created already shows it.
-    const { deal, companyPatch } = splitDealFormSource(data);
-    if (companyPatch) {
-      const { id, ...patch } = companyPatch;
-      await crm.updateCompany(id, patch);
-    }
-    await createDeal(deal);
-  };
 
   const openDealLog = (dealId: string) => {
     setLogDealId(dealId);
@@ -187,7 +174,7 @@ export default function TodayPage() {
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
           <button
             type="button"
-            onClick={() => setIsCreateOpen(true)}
+            onClick={() => openDeal()}
             className="inline-flex min-h-11 items-center gap-2 rounded-md border border-clay-hairline px-3 sm:px-4 text-sm font-medium text-clay-ink hover:border-clay-lavender hover:text-clay-lavender transition-colors"
           >
             <Plus className="h-4 w-4" />
@@ -223,14 +210,6 @@ export default function TodayPage() {
         onCheckIn={companyId => recordCheckIn(companyId, null)}
       />
 
-      <CreateModal
-        isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        onSave={handleCreate}
-        type="deal"
-        companies={companies}
-        contacts={contacts}
-      />
       <LogInteractionModal
         isOpen={isLogOpen}
         onClose={() => {

@@ -5,12 +5,10 @@ import {
   ACQUISITION_SOURCES,
   acquisitionLabel,
   buildSourceFunnel,
-  DEAL_FORM_SOURCE_KEY,
   filterDealsBySource,
   furthestStep,
   normalizeAcquisition,
   sourceByCompany,
-  splitDealFormSource,
 } from './acquisition-source';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -122,24 +120,5 @@ describe('source funnel', () => {
 
   it('is all zeros for a source with no deals', () => {
     expect(buildSourceFunnel([])).toEqual({ total: 0, reached: { outreach: 0, reply: 0, sample: 0, testing: 0, success: 0 }, lost: 0, parked: 0 });
-  });
-});
-
-describe('new deal form source', () => {
-  it('splits a source change off as a company patch', () => {
-    const { deal: row, companyPatch } = splitDealFormSource({
-      company_id: 'meta-co',
-      title: 'Butter — Meta buyer',
-      [DEAL_FORM_SOURCE_KEY]: { acquisition_source: 'meta_ad', acquisition_campaign: ' Oct promo ' },
-    });
-    expect(row).toEqual({ company_id: 'meta-co', title: 'Butter — Meta buyer' });
-    expect(companyPatch).toEqual({ id: 'meta-co', acquisition_source: 'meta_ad', acquisition_campaign: 'Oct promo' });
-  });
-
-  it('sends no patch without a change or without a company', () => {
-    expect(splitDealFormSource({ company_id: 'meta-co', title: 'x' }).companyPatch).toBeNull();
-    const noCompany = splitDealFormSource({ company_id: null, [DEAL_FORM_SOURCE_KEY]: { acquisition_source: 'meta_ad' } });
-    expect(noCompany.companyPatch).toBeNull();
-    expect(noCompany.deal).toEqual({ company_id: null });
   });
 });

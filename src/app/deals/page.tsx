@@ -4,9 +4,9 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Deal, DealWorkflowAction, PRODUCT_OPTIONS } from '@/types/crm';
 import { useCrm } from '@/components/CrmProvider';
+import { useFind } from '@/components/find-context';
 import { useSearchParams } from 'next/navigation';
 import { useQuerySelection } from '@/hooks/useQuerySelection';
-import CreateModal from '@/components/CreateModal';
 import ProspectsTab from '@/components/ProspectsTab';
 import ReachOutSweep, { useSweepCount } from '@/components/ReachOutSweep';
 import PipelineToolbar from '@/components/pipeline/PipelineToolbar';
@@ -58,7 +58,7 @@ import { buildStalled, daysInLane, laneTimelines, pipelineOutcomes, stallThresho
 import { calculateLeadScore, scoreToTier, type LeadTier } from '@/utils/lead-scoring';
 import { BoardAttentionFilter, BoardSort, capLane, LANE_CARD_CAP, reviewReasons, REVIEW_LABEL, buildReviewReport, buildReviewFix, filterAndSortBoardDeals, findDealsMatchingSearch, getDoNowCounts, localDateKey } from '@/utils/deal-board';
 import { MARKED_WON_LABEL, buildCloseUpdate } from '@/utils/deal-close';
-import { SOURCE_FILTER_OPTIONS, buildSourceFunnel, filterDealsBySource, sourceByCompany, splitDealFormSource, type SourceFilter } from '@/utils/acquisition-source';
+import { SOURCE_FILTER_OPTIONS, buildSourceFunnel, filterDealsBySource, sourceByCompany, type SourceFilter } from '@/utils/acquisition-source';
 import { buildLaneGateDecision } from '@/utils/lane-gate';
 import { buildDealCardPresentation } from '@/utils/deal-card';
 import { PageTransition, StaggerList, StaggerItem } from '@/components/motion';
@@ -91,9 +91,6 @@ function DealsBoard() {
   const [view, setView] = useState<ViewMode>('board');
   const [mobileLane, setMobileLane] = useState<DealWorkflowAction>('outreach');
   const [selectedDeal, setSelectedDeal] = useQuerySelection('deal');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  // Set by a prospect's "Start a deal"; kept in state so the form sees a stable object.
-  const [dealPrefill, setDealPrefill] = useState<{ company_id: string } | undefined>();
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [gate, setGate] = useState<{ deal: Deal; target: DealWorkflowAction } | null>(null);
   const [reviewFix, setReviewFix] = useState<{ deal: Deal; reasons: ReturnType<typeof reviewReasons> } | null>(null);
@@ -126,7 +123,8 @@ function DealsBoard() {
     return SOURCE_FILTER_OPTIONS.some(option => option.value === requested) ? requested as SourceFilter : 'all';
   });
 
-  const { deals: dbDeals, contacts: dbContacts, companies: dbCompanies, meetings: dbMeetings, activities, loading, refresh, createDeal, logActivity, addMeeting } = useCrm();
+  const { deals: dbDeals, contacts: dbContacts, companies: dbCompanies, meetings: dbMeetings, activities, loading, refresh, logActivity, addMeeting } = useCrm();
+  const { openDeal } = useFind();
   const { addToast } = useToast();
   const reduceMotion = usePrefersReducedMotion();
   const contacts = dbContacts;
@@ -379,16 +377,6 @@ function DealsBoard() {
     setSourceFilter('all');
   };
 
-
-  const handleCreate = async (data: any) => {
-    // Let errors bubble to the modal so failures are visible.
-    const { deal, companyPatch } = splitDealFormSource(data);
-    if (companyPatch) {
-      const { id, ...patch } = companyPatch;
-      await crm.updateCompany(id, patch);
-    }
-    await createDeal(deal);
-  };
 
   // Laya's line waits in the board's details, unless replies are stuck waiting for it.
   const layaStalled = layaStatus?.health === 'stalled';
@@ -659,7 +647,7 @@ function DealsBoard() {
         </div>
         {/* On a phone the + starts one. */}
         <div className="hidden shrink-0 lg:block">
-          <button onClick={() => setIsModalOpen(true)} className="clay-btn-primary motion-press">
+          <button onClick={() => openDeal()} className="clay-btn-primary motion-press">
             <Plus className="w-4 h-4" /> New deal
           </button>
         </div>
@@ -718,10 +706,7 @@ function DealsBoard() {
 
       {view === 'prospects' && (
         <ProspectsTab
-          onStartDeal={(companyId) => {
-            setDealPrefill({ company_id: companyId });
-            setIsModalOpen(true);
-          }}
+          onStartDeal={openDeal}
         />
       )}
 
@@ -795,7 +780,7 @@ function DealsBoard() {
                 )}
               </div>
               <button
-                onClick={() => setIsModalOpen(true)}
+                onClick={() => openDeal()}
                 className="shrink-0 inline-flex items-center gap-2 px-4 py-2 bg-clay-ink text-clay-canvas text-sm font-medium rounded-lg active:opacity-85"
               >
                 <Plus className="w-4 h-4" /> New deal
@@ -1141,16 +1126,6 @@ function DealsBoard() {
           onConfirm={handleExitConfirm}
         />
       )}
-
-      <CreateModal
-        isOpen={isModalOpen}
-        onClose={() => { setIsModalOpen(false); setDealPrefill(undefined); }}
-        onSave={handleCreate}
-        type="deal"
-        companies={companies}
-        contacts={contacts}
-        initialValues={dealPrefill}
-      />
     </PageTransition>
   );
 }
