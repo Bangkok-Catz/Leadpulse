@@ -10,11 +10,11 @@ import { Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import type { Company, Contact, Deal, DealWorkflowAction, Meeting, SampleStatus } from '@/types/crm';
 import * as crm from '@/lib/crm';
-import { undoTouch, type AfterLog, type SavedTouch } from '@/lib/undo-touch';
+import { contactDatesBefore, type AfterLog, type SavedTouch } from '@/lib/undo-touch';
 import { useCrm } from '@/components/CrmProvider';
-import { useToast } from '@/components/ToastProvider';
+import { useLoggedNote } from '@/components/LoggedNote';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
-import { Tile, shortDate } from '@/components/art/Tile';
+import { Tile } from '@/components/art/Tile';
 import NextDates from '@/components/log/NextDates';
 import WhoView, { Chip, CloseButton, WhoAvatar, field, focusRing, FormBody } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
@@ -77,8 +77,8 @@ function LogForm({
   onClose, onSave, afterSave, deals, contacts, companies, selectedDealId, initialContactIds, initialCompanyId,
   initialChannel, initialNotes, lockAccount = false, saving, setSaving,
 }: Omit<LogInteractionModalProps, 'isOpen'> & { saving: boolean; setSaving: (saving: boolean) => void }) {
-  const { refresh, logActivity, undoActivity } = useCrm();
-  const { addToast } = useToast();
+  const { refresh, logActivity } = useCrm();
+  const { showLogged } = useLoggedNote();
   const today = localDateKey();
 
   // ─── Who ───
@@ -117,7 +117,7 @@ function LogForm({
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** the touch is saved, its deal change is not: only that part is tried again */
-  const [pending, setPending] = useState<{ dealId: string; expectedUpdatedAt: string; built: BuiltTouch; saved: SavedTouch; label: string } | null>(null);
+  const [pending, setPending] = useState<{ dealId: string; expectedUpdatedAt: string; built: BuiltTouch; saved: SavedTouch; after: AfterLog | null; label: string } | null>(null);
 
   const formRef = useRef<HTMLFormElement>(null);
   const logRef = useRef<HTMLButtonElement>(null);
@@ -163,20 +163,8 @@ function LogForm({
     setError(null);
   };
 
-  const finish = (saved: SavedTouch, when: string | null) => {
-    addToast(
-      `${touchLabel(kind)} · ${name}${when ? ` · next ${shortDate(when)}` : ''}`,
-      'success',
-      saved.meetingId ? {
-        label: 'Undo',
-        onClick: () => {
-          undoTouch(saved, undoActivity)
-            .then(() => addToast('Undone'))
-            .catch(err => addToast(`Could not undo: ${err instanceof Error ? err.message : 'unknown error'}`, 'error'))
-            .finally(() => { void refresh(); });
-        },
-      } : undefined,
-    );
+  const finish = (saved: SavedTouch, when: string | null | undefined, after: AfterLog | null = null) => {
+    showLogged({ ...saved, art: kind, name, what: touchLabel(kind), next: when, idea: after?.idea, problem: after?.problem });
     onClose();
   };
 
@@ -204,7 +192,7 @@ function LogForm({
       return;
     }
 
-    const when = deal && !isClosedDeal(deal) ? dateOf(deal, next) : null;
+    const when = deal && !isClosedDeal(deal) ? dateOf(deal, next) : undefined;
     setSaving(true);
     setError(null);
     let request = pending;
@@ -212,24 +200,24 @@ function LogForm({
       if (!request) {
         const meeting = await onSave(built.meeting);
         const after = afterSave ? await afterSave(built.meeting).catch(() => null) : null;
+        const datesBefore = contactDatesBefore(company, people);
         const saved: SavedTouch = {
           meetingId: meeting && 'id' in meeting ? meeting.id : null,
-          rewardMeetingId: after?.rewardMeetingId ?? null,
+          rewardMeetingId: null,
           dealId: null,
           activityId: null,
           before: {},
-          companyId: company?.id ?? null,
-          companyBefore: company ? { last_contact_date: company.last_contact_date ?? null, ...after?.companyBefore } : null,
-          peopleBefore: people.map(({ id, last_contacted_date }) => ({ id, last_contacted_date: last_contacted_date ?? null })),
+          ...datesBefore,
+          companyBefore: datesBefore.companyBefore && { ...datesBefore.companyBefore, ...after?.companyBefore },
         };
         if (!deal || Object.keys(built.dealPatch).length === 0) {
-          finish(saved, when);
+          finish(saved, when, after);
           return;
         }
-        request = { dealId: deal.id, expectedUpdatedAt: deal.updated_at, built, saved, label: touchChangeLabel(kind, built.movedTo) };
+        request = { dealId: deal.id, expectedUpdatedAt: deal.updated_at, built, saved, after, label: touchChangeLabel(kind, built.movedTo) };
         setPending(request);
       }
-      finish(await saveDeal(request), when);
+      finish(await saveDeal(request), when, request.after);
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'Unknown error.';
       setError(request ? `Logged, but the deal did not update. ${reason}` : `Could not log it. ${reason}`);

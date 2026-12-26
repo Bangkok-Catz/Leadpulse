@@ -17,6 +17,7 @@ vi.mock('@/lib/crm', () => crmMocks);
 vi.mock('@/components/CrmProvider', () => ({ useCrm: () => context }));
 vi.mock('@/components/ToastProvider', () => ({ useToast: () => ({ addToast }) }));
 
+import { LoggedNoteProvider } from './LoggedNote';
 import LogInteractionModal from './LogInteractionModal';
 import { localDateKey } from '@/utils/deal-board';
 import { addDaysToDateKey } from '@/utils/deal-workflow';
@@ -41,7 +42,7 @@ function open(props: Partial<Props> = {}) {
   const onSave = vi.fn(async () => ({ id: 'meeting-1' })) as unknown as ReturnType<typeof vi.fn> & Props['onSave'];
   const onClose = vi.fn();
   const all: Props = { isOpen: true, onClose, onSave, deals: [deal], contacts: [alice], companies: [company, other], selectedDealId: deal.id, ...props };
-  const view = render(<LogInteractionModal {...all} />);
+  const view = render(<LogInteractionModal {...all} />, { wrapper: LoggedNoteProvider });
   return { onSave: all.onSave as unknown as ReturnType<typeof vi.fn>, onClose, rerender: (next: Partial<Props>) => view.rerender(<LogInteractionModal {...all} {...next} />) };
 }
 const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -310,17 +311,18 @@ describe('when saving goes wrong', () => {
   });
 });
 
-describe('Undo', () => {
-  it('takes back the touch, the deal change and the dates it moved', async () => {
-    open({ afterSave: async () => ({ companyBefore: { next_touch_due: '2026-08-30' }, rewardMeetingId: 'reward-1' }) });
+describe('the note after a log', () => {
+  it('says what was logged, and Undo takes back the touch, the deal change and the dates it moved', async () => {
+    open({ afterSave: async () => ({ companyBefore: { next_touch_due: '2026-08-30' } }) });
     tap('Log');
-    await waitFor(() => expect(addToast).toHaveBeenCalled());
-    const [message, , action] = addToast.mock.calls[0];
-    expect(message).toBe(`Messaged · Alice Bakery · next ${pageName(inDays(3))}`);
+    const note = await screen.findByTestId('logged-note');
+    expect(note.textContent).toContain(`Alice BakeryMessaged · Next ${pageName(inDays(3))}`);
+    // The form has already asked for the date.
+    expect(within(note).queryByRole('group', { name: 'Next follow-up' })).toBeNull();
 
-    action.onClick();
+    tap('Undo');
     await waitFor(() => expect(addToast).toHaveBeenCalledWith('Undone'));
-    expect(crmMocks.softDelete.mock.calls).toEqual([['meetings', 'meeting-1'], ['meetings', 'reward-1']]);
+    expect(crmMocks.softDelete.mock.calls).toEqual([['meetings', 'meeting-1']]);
     expect(context.undoActivity).toHaveBeenCalledWith('activity-1');
     expect(crmMocks.updateCompany).toHaveBeenCalledWith('company-1', { last_contact_date: '2026-08-20', next_touch_due: '2026-08-30' });
     expect(crmMocks.updateContact).toHaveBeenCalledWith('contact-1', { last_contacted_date: '2026-08-20' });

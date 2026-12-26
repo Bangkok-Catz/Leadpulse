@@ -2,9 +2,9 @@
 // Pure. Shared by This week's lead rows and the Telegram buttons.
 
 import type { Deal, Meeting, MeetingType } from '@/types/crm';
-import { getWorkflowAction } from './deal-workflow';
+import { addDaysToDateKey, getWorkflowAction } from './deal-workflow';
 import { buildInteractionWorkflowUpdate } from './interaction-workflow';
-import { TOUCH_LIMIT, afterTouch, touchTitle, type Lead } from './prospecting';
+import { TOUCH_GAPS, TOUCH_LIMIT, afterTouch, touchTitle, type Lead } from './prospecting';
 
 const STEP_WORDS: Record<number, string> = { 1: 'First message', 2: 'Gentle follow-up', 3: 'Second follow-up', 4: 'Visit or call', 5: 'Last try' };
 
@@ -23,6 +23,13 @@ export function leadAction(lead: Lead): string {
 
 /** The way in, short: "Shop LINE", "Mali", "Visit". */
 export const leadChannel = (lead: Lead) => (lead.route.kind === 'visit' ? 'Visit' : lead.route.label.split(' · ')[0]);
+
+/** The dates offered after a lead's touch: its plan's own, then two later ones. The plan wins
+ *  over an earlier date or none at all (prospecting.nextDue), so neither is offered. */
+export function leadDates(lead: Lead, today: string): string[] {
+  const gap = TOUCH_GAPS[Math.min(lead.next, TOUCH_GAPS.length) - 1];
+  return [gap, ...[7, 14, 30].filter(days => days > gap).slice(0, 2)].map(days => addDaysToDateKey(today, days));
+}
 
 export interface LeadTouch {
   title: string;

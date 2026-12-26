@@ -46,6 +46,7 @@ vi.mock('@/hooks/useReorderSignals', () => ({ useReorderSignals: () => ({ signal
 const growthRows = vi.hoisted(() => ({ items: [] as unknown[] }));
 vi.mock('@/hooks/useGrowthItems', () => ({ useGrowthItems: () => ({ items: growthRows.items, loading: false, error: null, reload: () => {} }) }));
 
+import { LoggedNoteProvider } from '@/components/LoggedNote';
 import TodayPage from './page';
 
 afterEach(() => cleanup());
@@ -117,7 +118,7 @@ describe('This week page', () => {
       companies: [makeCompany(), makeCompany({ id: 'lead-co', name: 'Lead Cafe', status: 'prospect', next_touch_due: null })],
       contacts: [{ id: 'route', company_id: 'lead-co', name: 'Lead Cafe - public route', identity_quality: 'company_route', line: '@leadcafe', phone: null, email: null, job_title: null }],
     });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     const lead = rowFor('Lead Cafe');
     expect(lead.dataset.kind).toBe('lead');
@@ -138,7 +139,7 @@ describe('This week page', () => {
       deals: [makeDeal({ followup_date: addDaysToDateKey(today(), -1) })],
       companies: [makeCompany()],
     });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     expect(screen.getByRole('heading', { name: 'This week' })).toBeTruthy();
     const late = rows().find(r => r.dataset.kind === 'late')!;
@@ -159,7 +160,7 @@ describe('This week page', () => {
       companies: [makeCompany()],
       meetings: [{ id: 'm1', date: today(), type: 'call', direction: 'outbound', outcome: 'positive', contact_ids: [] }],
     });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     const bar = screen.getByTestId('game-bar');
     expect(within(bar).getByRole('button', { name: "Today's run: 1 of 5 touches" })).toBeTruthy();
@@ -184,7 +185,7 @@ describe('This week page', () => {
         { id: 'm2', deal_id: 'sent', date: addDaysToDateKey(today(), -5), type: 'dm', direction: 'outbound', outcome: 'neutral', contact_ids: [] },
       ],
     });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     const first = within(runList()).getAllByTestId('quest-row')[0];
     expect(first.dataset.kind).toBe('reply');
@@ -204,7 +205,7 @@ describe('This week page', () => {
         makeDeal({ id: 'deal-closed', title: 'Closed one', stage: 'closed_lost', followup_date: today() }),
       ],
     });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     expect(screen.getByRole('button', { name: 'Messaged: log it for Sample request' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Messaged: log it for Saved quote' })).toBeTruthy();
@@ -214,7 +215,7 @@ describe('This week page', () => {
 
   it('keeps undated deals under No date without inventing a date', () => {
     setCrm({ deals: [makeDeal({ followup_date: null })] });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     // Not in the run: an undated deal needs a date, not a touch.
     expect(screen.queryByRole('list', { name: "Today's run" })).toBeNull();
@@ -239,7 +240,7 @@ describe('This week page', () => {
       deals: [makeDeal({ contact_ids: [contact.id], followup_date: today() })],
       contacts: [contact],
     });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     expect(screen.getByRole('heading', { name: /Needs a decision/ })).toBeTruthy();
     expect(screen.getAllByText(/on hold — check before contacting/i).length).toBeGreaterThan(0);
@@ -248,7 +249,7 @@ describe('This week page', () => {
 
   it('keeps the full log form one tap away under the other ways', () => {
     setCrm({ deals: [makeDeal({ followup_date: today() })] });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
     const ways = screen.getByRole('group', { name: 'Other ways to log Synthetic Bakery' });
@@ -266,7 +267,7 @@ describe('This week page', () => {
     const undoActivity = vi.fn(async () => true);
     const deal = makeDeal({ followup_date: addDaysToDateKey(today(), -2), workflow_action: 'reply', next_action: 'Call the chef', updated_at: 'v1' });
     setCrm({ deals: [deal], addMeeting, logActivity, undoActivity });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     fireEvent.click(screen.getByRole('button', { name: 'Called: log it for Synthetic Bakery sample follow-up' }));
     await waitFor(() => expect(addMeeting).toHaveBeenCalledOnce());
@@ -290,7 +291,7 @@ describe('This week page', () => {
     const addMeeting = vi.fn(async () => ({ id: 'meeting-w' }));
     const deal = makeDeal({ followup_date: addDaysToDateKey(today(), -2), workflow_action: 'sample', sample_status: 'sent', next_action: 'Check the sample arrived', updated_at: 'v1' });
     setCrm({ deals: [deal], companies: [makeCompany({ status: 'prospect' })], addMeeting, logActivity: vi.fn(() => 'a') });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     const write = screen.getByRole('button', { name: 'Write a message to Synthetic Bakery' });
     fireEvent.click(write);
@@ -307,7 +308,7 @@ describe('This week page', () => {
   it('writes a customer check-in from the row and logs it against the account', async () => {
     const addMeeting = vi.fn(async () => ({ id: 'meeting-c' }));
     setCrm({ companies: [makeCompany()], addMeeting });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     fireEvent.click(screen.getByRole('button', { name: 'Write a message to Synthetic Bakery' }));
     const panel = screen.getByTestId('row-message');
@@ -321,7 +322,7 @@ describe('This week page', () => {
     const addMeeting = vi.fn(async () => ({ id: 'meeting-2' }));
     const deal = makeDeal({ workflow_action: 'reply', buyer_reply: null, updated_at: 'v1' });
     setCrm({ deals: [deal], addMeeting, logActivity: vi.fn(() => 'a') });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
@@ -333,7 +334,7 @@ describe('This week page', () => {
 
   it('opens the log form for a check-in from the other ways', () => {
     setCrm({ companies: [makeCompany()] });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
     fireEvent.click(screen.getByRole('button', { name: 'More, open the full log form' }));
@@ -344,7 +345,7 @@ describe('This week page', () => {
     crmApi.updateCompany.mockClear();
     const addMeeting = vi.fn(async () => ({ id: 'meeting-3' }));
     setCrm({ companies: [makeCompany()], addMeeting });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     fireEvent.click(screen.getByRole('button', { name: 'Messaged: log it for Synthetic Bakery' }));
     await waitFor(() => expect(addMeeting).toHaveBeenCalledWith(expect.objectContaining({ company_id: 'synthetic-company-1', deal_id: null, type: 'dm', direction: 'outbound' })));
@@ -358,7 +359,7 @@ describe('This week page', () => {
     crmApi.updateCompany.mockClear();
     const refresh = vi.fn(async () => {});
     setCrm({ companies: [makeCompany()], refresh });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
     fireEvent.click(screen.getByRole('button', { name: 'More, open the full log form' }));
@@ -376,7 +377,7 @@ describe('This week page', () => {
     crmApi.updateCompany.mockClear();
     const addMeeting = vi.fn(async () => {});
     setCrm({ companies: [makeCompany()], addMeeting });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
     fireEvent.click(screen.getByRole('button', { name: 'More, open the full log form' }));
@@ -396,7 +397,7 @@ describe('This week page', () => {
       evidence: 'Usually reorders every ~30 days — 40 days past that cycle.',
     }];
     setCrm();
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     const row = rowFor('Historical Buyer');
     expect(within(row).getByRole('link', { name: 'Historical Buyer' }).getAttribute('href')).toBe('/companies?company=synthetic-company-2');
@@ -406,7 +407,7 @@ describe('This week page', () => {
   it('shows source failures without claiming an empty list and retries through the provider', () => {
     const refresh = vi.fn(async () => {});
     setCrm({ error: 'synthetic source failure', refresh });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     expect(screen.getByRole('alert').textContent).toMatch(/list may be incomplete/i);
     expect(screen.queryByText(/nothing due/i)).toBeNull();
@@ -417,14 +418,14 @@ describe('This week page', () => {
 
   it('labels missing sales history', () => {
     setCrm({ accountEventsUnavailable: true });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     expect(screen.getByText(/sales history didn’t load/i)).toBeTruthy();
   });
 
   it('renders loading separately from an empty result', () => {
     setCrm({ loading: true });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     expect(screen.getByRole('status').textContent).toMatch(/loading this week/i);
     expect(screen.queryByText(/nothing due/i)).toBeNull();
@@ -437,7 +438,7 @@ describe('This week page', () => {
       next_step: 'Progress report', next_date: addDaysToDateKey(today(), -2), waiting_since: null, url: null, note: null,
       created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', deleted_at: null,
     }];
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     fireEvent.click(screen.getByRole('tab', { name: /Funding\s*1/ }));
     const row = rowFor('NIA');
@@ -452,7 +453,7 @@ describe('This week page', () => {
 
   it('shows a plain empty state and no internal wording', () => {
     setCrm({ deals: [], companies: [] });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     expect(screen.getByText('Nothing due this week.')).toBeTruthy();
     expect(screen.queryByText(/advisory|not clearance|deals\.followup_date|not interpreted/i)).toBeNull();
@@ -463,7 +464,7 @@ describe('This week page', () => {
       deals: [makeDeal({ id: 'a', workflow_action: 'outreach' }), makeDeal({ id: 'b', workflow_action: 'sample', followup_date: addDaysToDateKey(today(), -2), next_action: 'Send the samples to Ae' })],
       companies: [makeCompany({ status: 'prospect', next_touch_due: null })],
     });
-    render(<TodayPage />);
+    render(<TodayPage />, { wrapper: LoggedNoteProvider });
 
     const board = screen.getByTestId('game-board');
     expect(within(board).getByLabelText(/Reach out: 1/)).toBeTruthy();
@@ -483,7 +484,7 @@ describe('This week page', () => {
       const earlier = Array.from({ length: 4 }, (_, i) => ({ id: `t${i}`, date: today(), type: 'dm', direction: 'outbound', outcome: null, contact_ids: [], deal_id: null, company_id: null }));
       const deals = [makeDeal({ followup_date: today() })];
       setCrm({ deals, meetings: earlier });
-      const { rerender } = render(<TodayPage />);
+      const { rerender } = render(<TodayPage />, { wrapper: LoggedNoteProvider });
       expect(within(screen.getByTestId('game-bar')).getByRole('button', { name: "Today's run: 4 of 5 touches" })).toBeTruthy();
       await new Promise(r => setTimeout(r, 20));
 

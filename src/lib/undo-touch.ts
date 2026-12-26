@@ -1,15 +1,23 @@
-// Takes a logged touch back: the touch itself, a reward saved with it, the deal change, and
-// the dates it moved on the account and its people. Shared by the one-tap note and the log form.
+// Takes a logged touch back: the touch itself, a gift saved with it, the deal change, and
+// the dates it moved on the account and its people. The note after every log uses it.
 
 import * as crm from '@/lib/crm';
 import type { Company, Contact, Deal } from '@/types/crm';
 
-/** What a check-in did besides saving the touch, so Undo can take all of it back. */
+/** A small gift suggested after a check-in. Nothing is recorded unless Pat says it was done. */
+export interface GiftIdea {
+  label: string;
+  /** records it on the account; returns its id, so Undo takes it back too */
+  save: () => Promise<string | null>;
+}
+
+/** What a check-in did besides saving the touch. */
 export interface AfterLog {
-  /** the account fields it replaced */
+  /** the account fields it replaced, for Undo */
   companyBefore: Partial<Company> | null;
-  /** the reward idea it saved, if one was drawn */
-  rewardMeetingId: string | null;
+  idea?: GiftIdea | null;
+  /** what did not save, in words */
+  problem?: string | null;
 }
 
 export interface SavedTouch {
@@ -24,6 +32,15 @@ export interface SavedTouch {
   companyBefore: Partial<Company> | null;
   /** each person's last-contacted date before the touch */
   peopleBefore?: Pick<Contact, 'id' | 'last_contacted_date'>[];
+}
+
+/** What Undo puts back on the account and its people after a touch. */
+export function contactDatesBefore(company: Company | undefined, people: readonly Contact[]) {
+  return {
+    companyId: company?.id ?? null,
+    companyBefore: company ? { last_contact_date: company.last_contact_date ?? null } : null,
+    peopleBefore: people.map(({ id, last_contacted_date }) => ({ id, last_contacted_date: last_contacted_date ?? null })),
+  };
 }
 
 export async function undoTouch(touch: SavedTouch, undoActivity: (id: string) => Promise<boolean>): Promise<void> {
