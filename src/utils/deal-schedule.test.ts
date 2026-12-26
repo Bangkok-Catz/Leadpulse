@@ -41,7 +41,7 @@ describe('current deal schedule', () => {
   });
 
   it('describes the schedule so the form can show what it is about to change', () => {
-    // Same month formatting as the board's compactDate (en-GB short month).
+    // en-GB short month, as in the rest of the app.
     expect(describeDealSchedule(currentDealSchedule(deal))).toBe('Follow up on the offer · 15 Sept 2026');
     expect(describeDealSchedule({ next_action: null, followup_date: '2026-09-15' })).toBe('No next action · 15 Sept 2026');
     expect(describeDealSchedule({ next_action: 'Follow up on the offer', followup_date: null })).toBe(
