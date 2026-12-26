@@ -510,6 +510,7 @@ function DealsBoard() {
       won_note: d.won_note || null,
       lost_reason: d.lost_reason || null,
       park_reason: d.park_reason || null,
+      ...(payload.consignment && { consignment_out: null }),
     };
     if (payload.kind === 'won') {
       const close = buildCloseUpdate(d, {
@@ -517,12 +518,11 @@ function DealsBoard() {
         close_date: payload.close_date,
         won_note: payload.won_note,
         value: payload.value,
+        consignment: payload.consignment,
         action: payload.action ?? null,
       });
-      if (close.error) {
-        addToast(close.error, 'error');
-        return;
-      }
+      // Shown in the form, which stays open.
+      if (close.error) throw new Error(close.error);
       try {
         await crm.closeDealWithOrderIfUnchanged({
           dealId: d.id,
@@ -554,9 +554,9 @@ function DealsBoard() {
         }
         throw error;
       }
-      logActivity({ type: 'edit', entity: 'deal', entityId: d.id, label: MARKED_WON_LABEL, description: `${d.client} marked won`, undoPayload: before });
+      logActivity({ type: 'edit', entity: 'deal', entityId: d.id, label: MARKED_WON_LABEL, description: `${d.client} marked won${payload.consignment ? ' on consignment' : ''}`, undoPayload: before });
       fire('coins', document.querySelector('[data-testid="game-board"]'));
-      addToast('Deal marked won');
+      addToast(payload.consignment ? `Won · ${formatBaht(payload.value)} out on consignment` : 'Deal marked won');
     } else if (payload.kind === 'lost') {
       const close = buildCloseUpdate(d, { kind: 'lost', lost_reason: payload.lost_reason });
       await crm.updateDealIfUnchanged(d.id, d.updated_at, close.updates);

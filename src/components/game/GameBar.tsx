@@ -75,6 +75,8 @@ export interface MonthGoal {
   goal: number | null;
   won: number;
   wonDeals: number;
+  /** the part of `won` still out on consignment */
+  wonOut: number;
 }
 
 export interface GameBarProps {
@@ -250,6 +252,7 @@ function GoalCell({ goal, failed: loadFailed, lastMonth, onSaved, pulse, anchor 
           : lastMonth?.goal
             ? `${monthName(lastMonth.month)}: ${formatBaht(lastMonth.won)} won of ${formatBaht(lastMonth.goal)} · ${lastMonth.wonDeals} won`
             : `${formatBaht(goal.won)} won so far`}
+        {goal.wonOut > 0 && ` · ${formatBaht(goal.wonOut)} out on consignment`}
       </span>
     </div>
   );

@@ -341,12 +341,12 @@ export default function ThisWeekQueue({
   const goal: MonthGoal | null = useMemo(() => {
     if (!goals || goals === 'error') return null;
     const p = goalProgress({ deals, timelines, today, goal: goals.cur });
-    return { month, goal: goals.cur, won: p.won, wonDeals: p.wonDeals };
+    return { month, goal: goals.cur, won: p.won, wonDeals: p.wonDeals, wonOut: p.wonOut };
   }, [goals, deals, timelines, today, month]);
   const lastMonth: MonthGoal | null = useMemo(() => {
     if (!goals || goals === 'error') return null;
     const p = goalProgress({ deals, timelines, today: lastMonthKey, goal: goals.last });
-    return { month: lastMonthKey, goal: goals.last, won: p.won, wonDeals: p.wonDeals };
+    return { month: lastMonthKey, goal: goals.last, won: p.won, wonDeals: p.wonDeals, wonOut: p.wonOut };
   }, [goals, deals, timelines, lastMonthKey]);
 
   /* ── Wins: compare with the last snapshot and celebrate what changed ── */

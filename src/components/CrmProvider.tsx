@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Company, Contact, Deal, Meeting } from '@/types/crm';
 import * as crm from '@/lib/crm';
+import { CONSIGNMENT_SOLD_LABEL, PUT_ON_CONSIGNMENT_LABEL } from '@/utils/consignment';
 import { MARKED_WON_LABEL } from '@/utils/deal-close';
 
 export type ActivityType = 'quick_action' | 'edit' | 'create' | 'delete' | 'restore' | 'merge';
@@ -198,6 +199,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         park_reason: el.park_reason || null,
         won_note: el.won_note || null,
         close_date: el.close_date ?? null,
+        consignment_out: el.consignment_out == null ? null : Number(el.consignment_out),
         kept_at: el.kept_at ?? null,
         created_at: el.created_at || new Date().toISOString(),
         updated_at: el.updated_at || new Date().toISOString(),
@@ -296,10 +298,17 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       } else if (activity.type === 'create') {
         // Undo a creation = archive the just-created row.
         await crm.softDelete(table, activity.entityId!);
+      } else if (activity.label === CONSIGNMENT_SOLD_LABEL && activity.entityId) {
+        await crm.undoConsignmentReport(activity.entityId, activity.undoPayload as crm.ConsignmentReportUndo);
+      } else if (activity.label === PUT_ON_CONSIGNMENT_LABEL && activity.entityId) {
+        await crm.undoPutOnConsignment(activity.entityId, activity.undoPayload as Parameters<typeof crm.undoPutOnConsignment>[1]);
       } else if (activity.entity === 'deal' && activity.entityId) {
         await crm.updateDeal(activity.entityId, activity.undoPayload);
         // Marking a deal won may also have recorded its order: undo takes back both.
-        if (activity.label === MARKED_WON_LABEL) await crm.removeOrderForClosedDeal(activity.entityId);
+        if (activity.label === MARKED_WON_LABEL) {
+          await crm.removeOrderForClosedDeal(activity.entityId);
+          if ('consignment_out' in activity.undoPayload) await crm.removeConsignmentSales(activity.entityId);
+        }
       } else if (activity.entity === 'company' && activity.entityId) {
         await crm.updateCompany(activity.entityId, activity.undoPayload);
       }

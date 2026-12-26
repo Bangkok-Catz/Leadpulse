@@ -14,6 +14,7 @@ import {
   rejectedLogoPath,
 } from '@/utils/logo-paths';
 import { readBaht } from '@/utils/baht';
+import type { ConsignmentReport } from '@/utils/consignment';
 import { pairKey } from '@/utils/company-duplicates';
 import { withBuyerReadings, withReplyOnlyReadings, type BuyerReadingRow } from '@/utils/buyer-reading';
 import { stateInputSha256 } from '@/utils/laya-freshness';
@@ -358,6 +359,103 @@ export async function removeOrderForClosedDeal(dealId: string) {
   if (error) throw dbError(error);
 }
 
+// ─── Consignment (utils/consignment.ts) ───
+
+/** Undoing a consignment win also takes back every sale the shop reported on it. */
+export async function removeConsignmentSales(dealId: string) {
+  const { error } = await supabase
+    .from('account_events')
+    .delete()
+    .ilike('order_id', `deal_${dealId}_sold_%`)
+    .eq('source', 'app_consignment');
+  if (error) throw dbError(error);
+}
+
+export interface ConsignmentReportUndo {
+  /** the sale it recorded; null when everything came back */
+  order_id: string | null;
+  sold: number;
+  returned: number;
+}
+
+/**
+ * Saves what a shop reported: the goods leave "out", and what sold becomes a sale on that day.
+ * If the sale cannot be saved the deal is put back, so the two never disagree.
+ */
+export async function reportConsignment(deal: Deal, report: ConsignmentReport, date: string): Promise<ConsignmentReportUndo> {
+  await updateDealIfUnchanged(deal.id, deal.updated_at, report.updates);
+  if (report.sold <= 0) return { order_id: null, sold: 0, returned: report.returned };
+  const orderId = `deal_${deal.id}_sold_${crypto.randomUUID()}`;
+  try {
+    const saved = await createAccountEvent({
+      company_id: deal.company_id as string,
+      event_date: date,
+      amount: report.sold,
+      product_line: deal.product || null,
+      order_id: orderId,
+    }, 'app_consignment');
+    if (!saved) throw new Error('This deal has no account to record the sale on.');
+  } catch (cause) {
+    await updateDeal(deal.id, { consignment_out: deal.consignment_out, value: deal.value });
+    throw cause;
+  }
+  return { order_id: orderId, sold: report.sold, returned: report.returned };
+}
+
+/** Puts one report back. Reports made after it stay as they are. */
+export async function undoConsignmentReport(dealId: string, undo: ConsignmentReportUndo) {
+  const { data, error } = await supabase.from('deals').select('*').eq('id', dealId).single();
+  if (error) throw dbError(error);
+  const deal = data as Deal;
+  if (deal.consignment_out == null) throw new Error('This deal is no longer on consignment.');
+  await updateDealIfUnchanged(dealId, deal.updated_at, {
+    consignment_out: Number(deal.consignment_out) + undo.sold + undo.returned,
+    value: Number(deal.value ?? 0) + undo.returned,
+  });
+  if (!undo.order_id) return;
+  const { error: removeError } = await supabase.from('account_events').delete().eq('order_id', undo.order_id).eq('source', 'app_consignment');
+  if (removeError) {
+    await updateDeal(dealId, { consignment_out: deal.consignment_out, value: deal.value });
+    throw dbError(removeError);
+  }
+}
+
+/**
+ * Corrects a past win that was really consignment. The order that marking it won recorded is
+ * taken back, since nothing has sold yet, and returned so Undo can record it again.
+ */
+export async function putOnConsignment(deal: Deal): Promise<{ out: number; order: CloseDealOrder | null }> {
+  const out = Number(deal.value ?? 0);
+  if (!(out > 0)) throw new Error('Add the value of the goods to this deal first.');
+  if (!deal.company_id) throw new Error('Add an account to this deal first.');
+  const { data, error } = await supabase
+    .from('account_events')
+    .select('company_id,event_date,amount,product_line')
+    .eq('order_id', `deal_${deal.id}`)
+    .eq('source', 'app_closed_won')
+    .maybeSingle();
+  if (error) throw dbError(error);
+  await updateDealIfUnchanged(deal.id, deal.updated_at, { consignment_out: out });
+  if (!data) return { out, order: null };
+  try {
+    await removeOrderForClosedDeal(deal.id);
+  } catch (cause) {
+    await updateDeal(deal.id, { consignment_out: null });
+    throw cause;
+  }
+  return { out, order: { companyId: data.company_id, eventDate: data.event_date, amount: Number(data.amount), productLine: data.product_line } };
+}
+
+/** Undo for putOnConsignment. Refused once the shop has reported something on it. */
+export async function undoPutOnConsignment(dealId: string, undo: { out: number; order: CloseDealOrder | null }) {
+  const { data, error } = await supabase.from('deals').select('*').eq('id', dealId).single();
+  if (error) throw dbError(error);
+  const deal = data as Deal;
+  if (Number(deal.consignment_out) !== undo.out) throw new Error('Sales have been reported on this deal since.');
+  if (undo.order) await recordOrderForClosedDeal(dealId, undo.order);
+  await updateDealIfUnchanged(dealId, deal.updated_at, { consignment_out: null });
+}
+
 /**
  * Closes only the version the user reviewed. When a confirmed positive order
  * cannot be recorded afterwards, the caller gets a retryable error instead of
@@ -500,8 +598,8 @@ export async function getAccountEvents(): Promise<AccountEvent[]> {
   return (data || []) as AccountEvent[];
 }
 
-// App-recorded order. Two origins: 'app_closed_won' (Success lane move) and
-// 'app_manual' ("Log sale" on a company). Both feed unified_sales →
+// App-recorded order. Three origins: 'app_closed_won' (Mark won), 'app_manual' ("Log sale" on
+// a company) and 'app_consignment' (a shop reported what sold). All feed unified_sales →
 // reorder_signals so every sale typed advances that buyer's cycle instantly.
 // source='backfill-from-sales%' rows are import copies — excluded from the
 // unified view, so there is no double-count path.

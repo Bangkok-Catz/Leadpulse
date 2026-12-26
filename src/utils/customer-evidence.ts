@@ -88,6 +88,7 @@ export type CustomerEvidenceFact<T> =
 export type OrderRecordOrigin =
   | 'manual_sale_entry'
   | 'explicit_closed_won_order_entry'
+  | 'consignment_sale_entry'
   | 'historical_invoice_import'
   | 'imported_sales_history'
   | 'multiple_sources'
@@ -292,6 +293,7 @@ function amountNumber(value: unknown): number | null {
 function orderOrigin(value: unknown): OrderRecordOrigin {
   if (value === 'app_manual') return 'manual_sale_entry';
   if (value === 'app_closed_won') return 'explicit_closed_won_order_entry';
+  if (value === 'app_consignment') return 'consignment_sale_entry';
   if (typeof value !== 'string' || value.trim().length === 0) return 'unknown';
   if (value.startsWith('backfill-from-sales-')) return 'historical_invoice_import';
   return 'imported_sales_history';

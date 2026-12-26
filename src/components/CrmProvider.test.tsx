@@ -18,11 +18,15 @@ const crmMocks = vi.hoisted(() => ({
   unmergeCompanies: vi.fn(),
   updateDeal: vi.fn(),
   removeOrderForClosedDeal: vi.fn(),
+  removeConsignmentSales: vi.fn(),
+  undoConsignmentReport: vi.fn(),
+  undoPutOnConsignment: vi.fn(),
 }));
 
 vi.mock('@/lib/crm', () => crmMocks);
 
 import { CrmProvider, useCrm } from './CrmProvider';
+import { CONSIGNMENT_SOLD_LABEL, PUT_ON_CONSIGNMENT_LABEL } from '@/utils/consignment';
 import { MARKED_WON_LABEL } from '@/utils/deal-close';
 
 const meeting: Omit<Meeting, 'id' | 'created_at'> = {
@@ -89,7 +93,7 @@ function MergeUndoProbe() {
 }
 
 // Two entries on the same deal: only undoing the win may take an order back.
-function WonUndoProbe({ label }: { label: string }) {
+function WonUndoProbe({ label, payload = { stage: 'qualified' } }: { label: string; payload?: Record<string, unknown> }) {
   const { deals, loading, logActivity, undoActivity } = useCrm();
   const [id, setId] = useState('');
   const [undone, setUndone] = useState('');
@@ -97,7 +101,8 @@ function WonUndoProbe({ label }: { label: string }) {
   return (
     <>
       <p>Won date: {String(deals[0]?.close_date)}</p>
-      <button onClick={() => setId(logActivity({ type: 'edit', entity: 'deal', entityId: 'd1', label, undoPayload: { stage: 'qualified' } }))}>Log it</button>
+      <p>Still out: {String(deals[0]?.consignment_out)}</p>
+      <button onClick={() => setId(logActivity({ type: 'edit', entity: 'deal', entityId: 'd1', label, undoPayload: payload }))}>Log it</button>
       <button onClick={() => void undoActivity(id).then((ok) => setUndone(String(ok)))}>Undo it</button>
       <p>Undone: {undone}</p>
     </>
@@ -113,8 +118,8 @@ describe('CrmProvider undo of a won deal', () => {
 
   afterEach(cleanup);
 
-  const undo = async (label: string) => {
-    render(<CrmProvider><WonUndoProbe label={label} /></CrmProvider>);
+  const undo = async (label: string, payload?: Record<string, unknown>) => {
+    render(<CrmProvider><WonUndoProbe label={label} payload={payload} /></CrmProvider>);
     fireEvent.click(await screen.findByRole('button', { name: 'Log it' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo it' }));
   };
@@ -124,6 +129,28 @@ describe('CrmProvider undo of a won deal', () => {
     expect(await screen.findByText('Undone: true')).toBeTruthy();
     expect(crmMocks.updateDeal).toHaveBeenCalledWith('d1', { stage: 'qualified' });
     expect(crmMocks.removeOrderForClosedDeal).toHaveBeenCalledWith('d1');
+    expect(crmMocks.removeConsignmentSales).not.toHaveBeenCalled();
+  });
+
+  it('takes back what a shop reported when a consignment win is undone', async () => {
+    await undo(MARKED_WON_LABEL, { stage: 'qualified', consignment_out: null });
+    expect(await screen.findByText('Undone: true')).toBeTruthy();
+    expect(crmMocks.removeConsignmentSales).toHaveBeenCalledWith('d1');
+  });
+
+  it('undoes one consignment report without writing its record onto the deal', async () => {
+    const report = { order_id: 'deal_d1_sold_x', sold: 2000, returned: 0 };
+    await undo(CONSIGNMENT_SOLD_LABEL, report);
+    expect(await screen.findByText('Undone: true')).toBeTruthy();
+    expect(crmMocks.undoConsignmentReport).toHaveBeenCalledWith('d1', report);
+    expect(crmMocks.updateDeal).not.toHaveBeenCalled();
+  });
+
+  it('undoes putting a past win on consignment', async () => {
+    await undo(PUT_ON_CONSIGNMENT_LABEL, { out: 5000, order: null });
+    expect(await screen.findByText('Undone: true')).toBeTruthy();
+    expect(crmMocks.undoPutOnConsignment).toHaveBeenCalledWith('d1', { out: 5000, order: null });
+    expect(crmMocks.updateDeal).not.toHaveBeenCalled();
   });
 
   it('says it failed when the order could not be taken back', async () => {
@@ -142,6 +169,14 @@ describe('CrmProvider undo of a won deal', () => {
   it('loads the won date', async () => {
     render(<CrmProvider><WonUndoProbe label="x" /></CrmProvider>);
     expect(await screen.findByText('Won date: 2026-12-30')).toBeTruthy();
+    // null also covers a database that does not have the column yet
+    expect(screen.getByText('Still out: null')).toBeTruthy();
+  });
+
+  it('loads what is out on consignment', async () => {
+    crmMocks.getDeals.mockResolvedValue([{ id: 'd1', title: 'Butter', stage: 'closed_won', consignment_out: 5000 }]);
+    render(<CrmProvider><WonUndoProbe label="x" /></CrmProvider>);
+    expect(await screen.findByText('Still out: 5000')).toBeTruthy();
   });
 });
 

@@ -33,6 +33,7 @@ import {
   type DealEditField,
 } from '@/utils/deal-edit-draft';
 import { MARKED_WON_LABEL, buildCloseUpdate } from '@/utils/deal-close';
+import { isConsignment, outAfterValueEdit } from '@/utils/consignment';
 import { readBaht } from '@/utils/baht';
 import { formatBaht } from '@/utils/format';
 import { nudgeChipLabel } from '@/utils/deal-card';
@@ -42,6 +43,7 @@ import { outreachLanguageLabel, outreachLanguageBadgeColor, outreachLanguageBasi
 import LogInteractionModal from '@/components/LogInteractionModal';
 import CompanyLogo from '@/components/CompanyLogo';
 import ExitDealModal, { ExitDealPayload } from '@/components/ExitDealModal';
+import ConsignmentRow from '@/components/ConsignmentRow';
 import AccountSourceField from '@/components/AccountSourceField';
 import StakeholderMiniMap from '@/components/StakeholderMiniMap';
 import LayaScoreCard from '@/components/LayaScoreCard';
@@ -252,9 +254,15 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
       return;
     }
 
+    const before = beforeSnapshot();
+    // What sold stays sold: a corrected value moves only what is still at the shop.
+    if ('value' in payload && isConsignment(deal)) {
+      before.consignment_out = deal.consignment_out;
+      payload.consignment_out = outAfterValueEdit(deal, typedValue.ok ? typedValue.value : null);
+    }
+
     setSaving(true);
     setError(null);
-    const before = beforeSnapshot();
 
     try {
       // Version-checked so two writes cannot silently overwrite one another; a lost
@@ -313,21 +321,20 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
   };
 
   const handleExitConfirm = async (payload: ExitDealPayload) => {
-    const before = beforeSnapshot();
+    const before = { ...beforeSnapshot(), ...(payload.consignment && { consignment_out: null }) };
     const { updates, error: closeError, recordOrderAmount } = buildCloseUpdate(deal, {
       kind: payload.kind,
       close_date: payload.close_date,
       won_note: payload.won_note,
       value: payload.value,
+      consignment: payload.consignment,
       lost_reason: payload.lost_reason,
       followup_date: payload.followup_date,
       park_reason: payload.park_reason,
       action: payload.action ?? null,
     });
-    if (closeError) {
-      setError(closeError);
-      return;
-    }
+    // Shown in the form, which stays open.
+    if (closeError) throw new Error(closeError);
 
     setSaving(true);
     setError(null);
@@ -348,7 +355,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
 
       const exitCopy =
         payload.kind === 'won'
-          ? { label: MARKED_WON_LABEL, description: `${dealClientName(deal, companies, contacts)} marked won`, toast: 'Deal marked won' }
+          ? { label: MARKED_WON_LABEL, description: `${dealClientName(deal, companies, contacts)} marked won${payload.consignment ? ' on consignment' : ''}`, toast: payload.consignment ? `Won · ${formatBaht(payload.value)} out on consignment` : 'Deal marked won' }
           : payload.kind === 'lost'
             ? { label: '📉 Marked lost', description: `${dealClientName(deal, companies, contacts)} marked lost (${payload.lost_reason})`, toast: 'Deal marked lost' }
             : { label: '⏸ Parked', description: `${dealClientName(deal, companies, contacts)} parked until ${payload.followup_date}`, toast: 'Deal parked' };
@@ -616,6 +623,8 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
               </div>
             )}
           </section>
+
+          {!editing && <ConsignmentRow deal={deal} name={dealClientName(deal, companies, contacts)} onSaved={onSaved} />}
 
           <section>
             <p className="text-xs text-clay-muted">Next action</p>

@@ -4,7 +4,6 @@ import {
   buildCloseUpdate,
   orderAmountForRecord,
   resolveCloseAction,
-  WON_IS_NOT_CASH_COPY,
 } from './deal-close';
 
 const deal: Deal = {
@@ -137,7 +136,17 @@ describe('buildCloseUpdate', () => {
     expect(park.recordOrderAmount).toBeNull();
   });
 
-  it('states plainly that won is not cash', () => {
-    expect(WON_IS_NOT_CASH_COPY).toMatch(/not an order, delivery, or payment/i);
+  it('leaves goods on consignment out, and records no order for them', () => {
+    const { updates, recordOrderAmount } = buildCloseUpdate(deal, { kind: 'won', value: 5000, consignment: true });
+    expect(updates).toMatchObject({ stage: 'closed_won', value: 5000, consignment_out: 5000 });
+    expect(updates.last_outcome).toMatch(/Marked won on consignment/);
+    expect(recordOrderAmount).toBeNull();
+    expect(buildCloseUpdate(deal, { kind: 'won', value: 5000 }).updates).not.toHaveProperty('consignment_out');
+  });
+
+  it('will not put goods out without their worth or an account', () => {
+    expect(buildCloseUpdate(deal, { kind: 'won', consignment: true }).error).toBe('Type what the goods are worth.');
+    const loose = buildCloseUpdate({ ...deal, company_id: null }, { kind: 'won', value: 5000, consignment: true });
+    expect(loose).toMatchObject({ updates: {}, recordOrderAmount: null, error: 'Add an account to this deal first.' });
   });
 });
