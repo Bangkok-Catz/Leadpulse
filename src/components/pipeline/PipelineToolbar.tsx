@@ -135,8 +135,9 @@ export default function PipelineToolbar({
         />
       </label>
 
-      {/* Phone: chips, Filter and Sort share one swipe row. Wider: each wraps on its own. */}
-      <div className="-mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto no-scrollbar px-4 sm:contents">
+      {/* Phone: chips, Filter and Sort share one swipe row. Wider: each wraps on its own.
+          relative: the hidden Sort label must stay inside the row, or the page grows sideways. */}
+      <div className="relative -mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto no-scrollbar px-4 sm:contents">
         <div className="flex shrink-0 gap-1.5 sm:contents" role="group" aria-label="Show">
           {quick.map(([value, label, count]) => (
             <button

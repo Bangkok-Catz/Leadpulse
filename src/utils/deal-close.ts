@@ -14,6 +14,9 @@
 import type { Deal, DealWorkflowAction, DealStage } from '@/types/crm';
 import { isDateKey } from './business-time.ts';
 
+/** The activity entry a won deal leaves; Undo looks for it to take the order back too. */
+export const MARKED_WON_LABEL = '🎉 Marked won';
+
 export type ExitKind = 'won' | 'lost' | 'park';
 export type CloseActionResolution = 'complete' | 'replace' | 'keep';
 

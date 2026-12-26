@@ -29,7 +29,8 @@ import {
   type DealEditDraft,
   type DealEditField,
 } from '@/utils/deal-edit-draft';
-import { buildCloseUpdate } from '@/utils/deal-close';
+import { MARKED_WON_LABEL, buildCloseUpdate } from '@/utils/deal-close';
+import { readBaht } from '@/utils/baht';
 import { formatBaht } from '@/utils/format';
 import { nudgeChipLabel } from '@/utils/deal-card';
 import { formatScheduleDate } from '@/utils/deal-schedule';
@@ -48,6 +49,7 @@ import LeadBrief from '@/components/LeadBrief';
 import DealTimeline from '@/components/DealTimeline';
 import LayaGradePanel from '@/components/LayaGradePanel';
 import type { OutreachLanguage } from '@/types/crm';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { motion } from 'framer-motion';
 import { overlayVariants, panelVariants, tweenBase, tweenSlow } from '@/lib/motion';
 
@@ -216,6 +218,11 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
     }
 
     const editedFields = new Set(Object.keys(editState.values) as DealEditField[]);
+    const typedValue = readBaht(editData.value);
+    if (editedFields.has('value') && !typedValue.ok) {
+      setError(typedValue.error);
+      return;
+    }
     const actionToSave = editData.workflow_action as DealWorkflowAction;
     const workflowChanged = editedFields.has('workflow_action') && actionToSave !== currentWorkflow;
     const workflow = WORKFLOW_BY_ID[actionToSave];
@@ -340,7 +347,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
 
       const exitCopy =
         payload.kind === 'won'
-          ? { label: '🎉 Marked won', description: `${dealClientName(deal, companies, contacts)} marked won`, toast: 'Deal marked won' }
+          ? { label: MARKED_WON_LABEL, description: `${dealClientName(deal, companies, contacts)} marked won`, toast: 'Deal marked won' }
           : payload.kind === 'lost'
             ? { label: '📉 Marked lost', description: `${dealClientName(deal, companies, contacts)} marked lost (${payload.lost_reason})`, toast: 'Deal marked lost' }
             : { label: '⏸ Parked', description: `${dealClientName(deal, companies, contacts)} parked until ${payload.followup_date}`, toast: 'Deal parked' };
@@ -364,7 +371,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
           type: 'edit',
           entity: 'deal',
           entityId: deal.id,
-          label: '🎉 Marked won',
+          label: MARKED_WON_LABEL,
           description: `${dealClientName(deal, companies, contacts)} marked won; order record pending retry`,
           undoPayload: before,
         });
@@ -452,6 +459,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
   const visibleNextAction = editData.next_action;
   // The lane playbook behind a lane picked in the editor, for the hints under its fields.
   const lanePlaybook = editing && editData.workflow_action !== currentWorkflow ? lanePrefill(deal, editData.workflow_action, today) : null;
+  const { dismiss, panelProps } = useGuardedClose({ onClose, locked: saving });
   const isClosed = deal.stage === 'closed_won' || deal.stage === 'closed_lost';
 
   return (
@@ -463,7 +471,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
         animate="animate"
         exit="exit"
         transition={tweenBase}
-        onClick={onClose}
+        onClick={dismiss}
       />
       <motion.div
         className={clsx('relative w-full rounded-t-2xl bg-white p-6 dark:bg-clay-card md:h-dvh md:max-h-dvh md:max-w-[480px] md:rounded-none md:border-l md:border-clay-hairline max-h-[86vh] overflow-y-auto', saving ? 'opacity-80' : saved ? 'ring-2 ring-clay-success/40' : '')}
@@ -473,6 +481,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
         exit="exit"
         transition={tweenSlow}
         onClick={event => event.stopPropagation()}
+        {...panelProps}
       >
         <div className="mb-4 flex items-center gap-3">
           <CompanyLogo src={dealCompany?.logo_url} name={dealClientName(deal, companies, contacts)} id={deal.company_id} size={36} />
@@ -767,7 +776,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
               <label className="text-clay-body">
                 Value (THB)
                 {editing ? (
-                  <input type="text" inputMode="decimal" value={editData.value} onChange={event => setField('value', event.target.value)} placeholder="e.g., 50000" className="w-full mt-1 px-3 py-2 border border-clay-hairline rounded-lg text-base bg-white dark:bg-clay-card" />
+                  <input type="text" inputMode="decimal" value={editData.value} onChange={event => setField('value', event.target.value)} placeholder="e.g., 50,000" className="w-full mt-1 px-3 py-2 border border-clay-hairline rounded-lg text-base bg-white dark:bg-clay-card" />
                 ) : (
                   <p className="mt-1 font-medium text-clay-ink">{deal.value != null ? Number(deal.value).toLocaleString('en-US') : '—'}</p>
                 )}

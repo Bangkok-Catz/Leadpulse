@@ -25,8 +25,16 @@ export interface QuickTarget {
   name: string;
   deal?: Deal | null;
   companyId?: string | null;
-  /** runs once the touch is saved (a check-in moves the account's next date); returns what it replaced */
-  after?: () => Promise<Partial<Company> | null>;
+  /** runs once the touch is saved (a check-in moves the account's next date); returns what Undo needs */
+  after?: () => Promise<AfterLog | null>;
+}
+
+/** What a check-in did besides saving the touch, so Undo can take all of it back. */
+export interface AfterLog {
+  /** the account fields it replaced */
+  companyBefore: Partial<Company> | null;
+  /** the reward idea it saved, if one was drawn */
+  rewardMeetingId: string | null;
 }
 
 export interface LoggedEntry {
@@ -42,6 +50,7 @@ export interface LoggedEntry {
   /** the account fields the check-in replaced, put back on Undo */
   companyId: string | null;
   companyBefore: Partial<Company> | null;
+  rewardMeetingId: string | null;
   /** days to the follow-up now on the deal; null = no date; undefined = this log sets none */
   days?: number | null;
 }
@@ -49,7 +58,7 @@ export interface LoggedEntry {
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'unknown error');
 
 export function useQuickLog(today: string) {
-  const { addMeeting, refresh, logActivity, undoActivity, deals } = useCrm();
+  const { addMeeting, refresh, logActivity, undoActivity, deals, companies } = useCrm();
   const { addToast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [last, setLast] = useState<LoggedEntry | null>(null);
@@ -77,7 +86,11 @@ export function useQuickLog(today: string) {
       setBusy(null);
       return;
     }
-    const companyBefore = target.after ? await target.after().catch(() => null) : null;
+    // Saving a touch also moves the account's last-contact date, so Undo needs the old one.
+    const companyId = built.meeting.company_id ?? null;
+    const company = companyId ? companies.find(c => c.id === companyId) : undefined;
+    const after = target.after ? await target.after().catch(() => null) : null;
+    const companyBefore = company ? { last_contact_date: company.last_contact_date ?? null, ...after?.companyBefore } : after?.companyBefore ?? null;
     let activityId: string | null = null;
     let patched = Object.keys(built.dealPatch).length === 0;
     if (target.deal && !patched) {
@@ -101,13 +114,14 @@ export function useQuickLog(today: string) {
       kind,
       meetingId: saved && 'id' in saved ? saved.id : null,
       dealId: target.deal?.id ?? null,
-      companyId: target.companyId ?? null,
+      companyId,
       companyBefore,
+      rewardMeetingId: after?.rewardMeetingId ?? null,
       activityId,
       before: patched ? built.before : {},
       days: patched && built.followupDate ? (kind === 'sample' ? SAMPLE_CHECK_DAYS : QUICK_FOLLOWUP_DAYS) : undefined,
     });
-  }, [today, addMeeting, refresh, logActivity, addToast]);
+  }, [today, addMeeting, refresh, logActivity, addToast, companies]);
 
   const setFollowup = useCallback(async (days: number | null) => {
     const entry = last;
@@ -130,6 +144,7 @@ export function useQuickLog(today: string) {
     setLast(null);
     try {
       if (entry.meetingId) await crm.softDelete('meetings', entry.meetingId);
+      if (entry.rewardMeetingId) await crm.softDelete('meetings', entry.rewardMeetingId);
       if (entry.dealId && Object.keys(entry.before).length > 0) {
         const reversed = entry.activityId ? await undoActivity(entry.activityId) : false;
         if (!reversed) await crm.updateDeal(entry.dealId, entry.before);

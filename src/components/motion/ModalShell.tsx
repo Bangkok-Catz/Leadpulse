@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { overlayVariants, panelVariants, tweenBase, tweenSlow } from '@/lib/motion';
 import clsx from 'clsx';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
 
 interface ModalShellProps {
   open: boolean;
@@ -14,7 +15,7 @@ interface ModalShellProps {
   /** z-index utility, default z-50. */
   zClassName?: string;
   children: React.ReactNode;
-  /** When true, backdrop click does nothing (e.g. while saving). */
+  /** When true, neither a tap outside nor Escape closes it (e.g. while saving). */
   lockDismiss?: boolean;
 }
 
@@ -31,6 +32,7 @@ export default function ModalShell({
   children,
   lockDismiss,
 }: ModalShellProps) {
+  const { dismiss, panelProps } = useGuardedClose({ open, onClose, locked: lockDismiss });
   return (
     <AnimatePresence>
       {open && (
@@ -49,7 +51,7 @@ export default function ModalShell({
             animate="animate"
             exit="exit"
             transition={tweenBase}
-            onClick={lockDismiss ? undefined : onClose}
+            onClick={dismiss}
             aria-hidden
           />
           <motion.div
@@ -63,6 +65,7 @@ export default function ModalShell({
             exit="exit"
             transition={tweenSlow}
             onClick={(e) => e.stopPropagation()}
+            {...panelProps}
           >
             {children}
           </motion.div>

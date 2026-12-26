@@ -11,6 +11,7 @@ import { ChevronDown, Crown } from 'lucide-react';
 import * as crm from '@/lib/crm';
 import ActionButton from '@/components/ActionButton';
 import { formatBaht } from '@/utils/format';
+import { readBaht } from '@/utils/baht';
 import { RUN_SIZE, dayMonth, dayRange, monthName, weekdayDayMonth, type Streak, type WeekCount } from '@/utils/game';
 
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
@@ -186,8 +187,9 @@ function GoalCell({ goal, failed: loadFailed, lastMonth, onSaved, pulse, anchor 
     );
   }
   const name = monthName(goal.month);
-  const amount = Number(draft.replace(/,/g, ''));
-  const valid = draft.trim() !== '' && Number.isFinite(amount) && amount > 0;
+  const typed = readBaht(draft);
+  const amount = (typed.ok && typed.value) || 0;
+  const valid = amount > 0;
   const save = async () => {
     if (!valid || saving) return;
     setSaving(true);
@@ -216,7 +218,7 @@ function GoalCell({ goal, failed: loadFailed, lastMonth, onSaved, pulse, anchor 
             onChange={e => setDraft(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') void save(); if (e.key === 'Escape') setEditing(false); }}
             aria-label={`Revenue goal for ${name} in baht`}
-            placeholder="e.g. 50000"
+            placeholder="e.g. 50,000"
             className="h-8 w-28 rounded-lg border border-clay-hairline bg-transparent px-2 text-sm text-clay-ink focus:outline-none focus:ring-2 focus:ring-clay-lavender/40"
           />
           <ActionButton busy={saving} disabled={!valid} onClick={save}>Save</ActionButton>

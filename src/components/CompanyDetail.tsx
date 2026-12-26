@@ -25,10 +25,12 @@ import { isClosedDown } from '@/utils/closed-down';
 import ContactDetail from '@/components/ContactDetail';
 import InteractionThread from '@/components/InteractionThread';
 import LogInteractionModal from '@/components/LogInteractionModal';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { motion } from 'framer-motion';
 import { overlayVariants, panelVariants, tweenBase, tweenSlow } from '@/lib/motion';
 import { AHS_TIERS } from '@/utils/accountHealth';
 import { isCompanyRoute } from '@/utils/contact-identity';
+import { readBaht } from '@/utils/baht';
 import { businessDateKey, businessDaysBetween, isCalendarDateKey } from '@/utils/business-time';
 import { formatScheduleDate } from '@/utils/deal-schedule';
 import { deriveRetentionDueSignals, existingRetentionReferenceDate } from '@/utils/followup-policy';
@@ -174,7 +176,7 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
   const [logoSaving, setLogoSaving] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
-  const [newSale, setNewSale] = useState({ amount: '', date: new Date().toISOString().split('T')[0], product: '' });
+  const [newSale, setNewSale] = useState({ amount: '', date: businessDateKey(), product: '' });
 
   // One path for a picked, pasted or dropped image: squared, stored, saved on the account.
   const uploadLogoFile = async (file: File) => {
@@ -277,9 +279,10 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
     }
   };
   const handleLogSale = async () => {
-    const amountNum = parseFloat(newSale.amount.replace(/,/g, ''));
-    if (!Number.isFinite(amountNum) || amountNum <= 0) {
-      setSaleError('Enter the order amount in baht.');
+    const typed = readBaht(newSale.amount);
+    const amountNum = typed.ok ? typed.value : null;
+    if (!amountNum) {
+      setSaleError(typed.ok ? 'Enter the order amount in baht.' : typed.error);
       return;
     }
     if (!newSale.date) {
@@ -300,7 +303,7 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
         'app_manual',
       );
       setShowLogSale(false);
-      setNewSale({ amount: '', date: new Date().toISOString().split('T')[0], product: '' });
+      setNewSale({ amount: '', date: businessDateKey(), product: '' });
       addToast('🛒 Sale logged — signals updated');
       onSaved();
     } catch (err: any) {
@@ -367,6 +370,8 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
     }
   };
 
+  const { dismiss, panelProps } = useGuardedClose({ onClose, locked: saving });
+
   return (
     <>
     <div className="fixed inset-0 flex items-end md:items-stretch justify-center md:justify-end z-50 p-0">
@@ -377,7 +382,7 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
         animate="animate"
         exit="exit"
         transition={tweenBase}
-        onClick={onClose}
+        onClick={dismiss}
       />
       <motion.div
         className={clsx(
@@ -392,6 +397,7 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
         transition={tweenSlow}
         onClick={e => e.stopPropagation()}
         {...dragHandlers}
+        {...panelProps}
       >
         <div className="mb-4 flex items-start gap-3.5">
           <label

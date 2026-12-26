@@ -12,6 +12,7 @@ import InteractionThread from '@/components/InteractionThread';
 import LayaBuyerSignalsSection from '@/components/LayaBuyerSignalsSection';
 import LogInteractionModal from '@/components/LogInteractionModal';
 import { Plus } from 'lucide-react';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { motion } from 'framer-motion';
 import { overlayVariants, panelVariants, tweenBase, tweenSlow } from '@/lib/motion';
 import EntityAvatar from '@/components/EntityAvatar';
@@ -107,6 +108,8 @@ export default function ContactDetail({ contact, onClose, onSaved, companies }: 
     .slice()
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 
+  const { dismiss, panelProps } = useGuardedClose({ onClose, locked: saving });
+
   return (
     <>
     <div className="fixed inset-0 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
@@ -117,7 +120,7 @@ export default function ContactDetail({ contact, onClose, onSaved, companies }: 
         animate="animate"
         exit="exit"
         transition={tweenBase}
-        onClick={onClose}
+        onClick={dismiss}
       />
       <motion.div
         className={clsx(
@@ -130,6 +133,7 @@ export default function ContactDetail({ contact, onClose, onSaved, companies }: 
         exit="exit"
         transition={tweenSlow}
         onClick={e => e.stopPropagation()}
+        {...panelProps}
       >
         <div className="flex items-center justify-between mb-4 gap-2">
           <div className="flex items-center gap-3 min-w-0 flex-1 mr-1">

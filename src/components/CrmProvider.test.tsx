@@ -16,11 +16,14 @@ const crmMocks = vi.hoisted(() => ({
   createActivityEvent: vi.fn(),
   updateActivityEvent: vi.fn(),
   unmergeCompanies: vi.fn(),
+  updateDeal: vi.fn(),
+  removeOrderForClosedDeal: vi.fn(),
 }));
 
 vi.mock('@/lib/crm', () => crmMocks);
 
 import { CrmProvider, useCrm } from './CrmProvider';
+import { MARKED_WON_LABEL } from '@/utils/deal-close';
 
 const meeting: Omit<Meeting, 'id' | 'created_at'> = {
   description: 'Sent follow-up email',
@@ -84,6 +87,63 @@ function MergeUndoProbe() {
     </>
   );
 }
+
+// Two entries on the same deal: only undoing the win may take an order back.
+function WonUndoProbe({ label }: { label: string }) {
+  const { deals, loading, logActivity, undoActivity } = useCrm();
+  const [id, setId] = useState('');
+  const [undone, setUndone] = useState('');
+  if (loading) return <p>Loading data</p>;
+  return (
+    <>
+      <p>Won date: {String(deals[0]?.close_date)}</p>
+      <button onClick={() => setId(logActivity({ type: 'edit', entity: 'deal', entityId: 'd1', label, undoPayload: { stage: 'qualified' } }))}>Log it</button>
+      <button onClick={() => void undoActivity(id).then((ok) => setUndone(String(ok)))}>Undo it</button>
+      <p>Undone: {undone}</p>
+    </>
+  );
+}
+
+describe('CrmProvider undo of a won deal', () => {
+  beforeEach(() => {
+    Object.values(crmMocks).forEach(mock => mock.mockReset().mockResolvedValue([]));
+    crmMocks.getDeals.mockResolvedValue([{ id: 'd1', title: 'Butter', stage: 'closed_won', close_date: '2026-12-30' }]);
+    crmMocks.createActivityEvent.mockResolvedValue({ id: 'saved-1' });
+  });
+
+  afterEach(cleanup);
+
+  const undo = async (label: string) => {
+    render(<CrmProvider><WonUndoProbe label={label} /></CrmProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Log it' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo it' }));
+  };
+
+  it('takes back the order the win recorded', async () => {
+    await undo(MARKED_WON_LABEL);
+    expect(await screen.findByText('Undone: true')).toBeTruthy();
+    expect(crmMocks.updateDeal).toHaveBeenCalledWith('d1', { stage: 'qualified' });
+    expect(crmMocks.removeOrderForClosedDeal).toHaveBeenCalledWith('d1');
+  });
+
+  it('says it failed when the order could not be taken back', async () => {
+    crmMocks.removeOrderForClosedDeal.mockRejectedValue(new Error('offline'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await undo(MARKED_WON_LABEL);
+    expect(await screen.findByText('Undone: false')).toBeTruthy();
+  });
+
+  it('leaves orders alone when any other change is undone', async () => {
+    await undo('Updated deal');
+    expect(await screen.findByText('Undone: true')).toBeTruthy();
+    expect(crmMocks.removeOrderForClosedDeal).not.toHaveBeenCalled();
+  });
+
+  it('loads the won date', async () => {
+    render(<CrmProvider><WonUndoProbe label="x" /></CrmProvider>);
+    expect(await screen.findByText('Won date: 2026-12-30')).toBeTruthy();
+  });
+});
 
 describe('CrmProvider refresh lifecycle', () => {
   beforeEach(() => {

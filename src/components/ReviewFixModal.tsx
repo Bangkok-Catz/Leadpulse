@@ -6,6 +6,7 @@ import { SAMPLE_STATUS_OPTIONS, WORKFLOW_BY_ID } from '@/utils/deal-workflow';
 import { REVIEW_LABEL, ReviewReason } from '@/utils/deal-board';
 import { X, Loader2, AlertCircle } from 'lucide-react';
 import clsx from 'clsx';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { motion } from 'framer-motion';
 import { overlayVariants, panelVariants, tweenBase, tweenSlow } from '@/lib/motion';
 
@@ -83,6 +84,8 @@ export default function ReviewFixModal({ deal, reasons, onCancel, onConfirm }: R
     }
   };
 
+  const { dismiss, panelProps } = useGuardedClose({ onClose: onCancel, locked: saving });
+
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center">
       <motion.div
@@ -92,7 +95,7 @@ export default function ReviewFixModal({ deal, reasons, onCancel, onConfirm }: R
         animate="animate"
         exit="exit"
         transition={tweenBase}
-        onClick={onCancel}
+        onClick={dismiss}
       />
       <motion.div
         className="relative bg-white dark:bg-clay-card w-full sm:max-w-md rounded-t-2xl sm:rounded-lg max-h-[90vh] overflow-y-auto"
@@ -101,6 +104,7 @@ export default function ReviewFixModal({ deal, reasons, onCancel, onConfirm }: R
         animate="animate"
         exit="exit"
         transition={tweenSlow}
+        {...panelProps}
       >
         <div className="sticky top-0 bg-white dark:bg-clay-card border-b border-clay-hairline px-5 py-4 z-10">
           <div className="flex items-start justify-between gap-3">

@@ -21,7 +21,7 @@ import { useToast } from '@/components/ToastProvider';
 import { useCelebrate } from '@/components/game/Celebrate';
 import GameBar, { type MonthGoal } from '@/components/game/GameBar';
 import QuestList, { type QuestView } from '@/components/game/QuestList';
-import { LoggedNote, useQuickLog } from '@/components/game/QuickLog';
+import { LoggedNote, useQuickLog, type AfterLog } from '@/components/game/QuickLog';
 import { BadgeGrid, GameBoard, PointsRules, type BoardToken } from '@/components/game/GameBoard';
 import { LeadTools, ROUTE_ICON, useLeadActions } from '@/components/LeadActions';
 import { useCloseDown } from '@/components/useCloseDown';
@@ -61,7 +61,7 @@ interface ThisWeekQueueProps {
   onLogDeal: (dealId: string) => void;
   onLogCompany: (companyId: string) => void;
   /** after a one-tap check-in: moves the account's next check-in date; returns the old dates for Undo */
-  onCheckIn?: (companyId: string) => Promise<Partial<Company> | null>;
+  onCheckIn?: (companyId: string) => Promise<AfterLog | null>;
   /** today's leads (utils/prospecting.ts) */
   leads?: TodaysLeads;
   /** funding steps that are late or due this week (Growth page) */

@@ -12,6 +12,7 @@ import {
   proposedLogoPath,
   rejectedLogoPath,
 } from '@/utils/logo-paths';
+import { readBaht } from '@/utils/baht';
 import { pairKey } from '@/utils/company-duplicates';
 import { withBuyerReadings, withReplyOnlyReadings, type BuyerReadingRow } from '@/utils/buyer-reading';
 import { stateInputSha256 } from '@/utils/laya-freshness';
@@ -218,10 +219,12 @@ export async function getDeals(): Promise<Deal[]> {
 }
 
 // The value column is NUMERIC — empty or non-numeric strings must become null, never ''.
+// Typed amounts are read in full: "50,000" is 50000, not 50.
 function normalizeDealValue(value: unknown): number | null {
-  if (value === '' || value === null || value === undefined) return null;
-  const parsed = typeof value === 'number' ? value : parseFloat(String(value));
-  return Number.isFinite(parsed) ? parsed : null;
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const typed = readBaht(String(value));
+  return typed.ok ? typed.value : null;
 }
 
 export async function createDeal(deal: Omit<Deal, 'id' | 'created_at' | 'updated_at'>) {
@@ -339,6 +342,19 @@ export async function recordOrderForClosedDeal(dealId: string, order: CloseDealO
     product_line: order.productLine,
     order_id: orderId,
   });
+}
+
+/**
+ * Undoing a win also takes back the order that marking it won recorded, so Sales stops
+ * counting it. Orders typed with "Log sale" and imported invoices are never touched.
+ */
+export async function removeOrderForClosedDeal(dealId: string) {
+  const { error } = await supabase
+    .from('account_events')
+    .delete()
+    .eq('order_id', `deal_${dealId}`)
+    .eq('source', 'app_closed_won');
+  if (error) throw error;
 }
 
 /**
