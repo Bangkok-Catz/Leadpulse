@@ -21,6 +21,7 @@ import {
   defaultDraftLanguage,
   defaultTemplateKind,
   hasBlanks,
+  isDairyFreeAccount,
   isNudge,
   isTradeAccount,
   nudgeStep,
@@ -82,6 +83,7 @@ export default function MessageDraft({
 
   const pain = useMemo(() => segmentPainFor(company), [company]);
   const trade = useMemo(() => isTradeAccount(company), [company]);
+  const dairyFree = useMemo(() => isDairyFreeAccount(company), [company]);
   const [kind, setKind] = useState<TemplateKind>(() => defaultTemplateKind({
     lane: getWorkflowAction(deal), companyStatus: company?.status, sampleStatus: deal.sample_status, sendCount, quiet,
   }));
@@ -95,8 +97,8 @@ export default function MessageDraft({
   const [edited, setEdited] = useState<string | null>(null);
 
   const draft = useMemo(
-    () => buildDraft({ kind, language, companyName: company?.name ?? deal.client ?? '', contactName: person?.name, product: deal.product, application, trade, sendCount: step }),
-    [kind, language, company, deal.client, deal.product, person, application, trade, step],
+    () => buildDraft({ kind, language, companyName: company?.name ?? deal.client ?? '', contactName: person?.name, product: deal.product, application, trade, dairyFree, sendCount: step }),
+    [kind, language, company, deal.client, deal.product, person, application, trade, dairyFree, step],
   );
   const body = edited ?? draft.body;
   const title = isNudge(kind) ? `Nudge ${step} of ${NUDGE_LIMIT} sent` : `${TEMPLATE_LABEL[kind]} message sent`;
