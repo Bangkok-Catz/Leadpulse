@@ -2,20 +2,21 @@
 
 // ─── One-tap logging on This week ───
 // A step's button says what Pat did ("Sample sent", "Called") and logs it in one tap, the
-// way utils/quick-log.ts builds it. Afterwards a short note at the bottom says what changed,
-// lets Pat move the next follow-up (+3 days, +1 week, none) and has Undo.
+// way utils/quick-log.ts builds it. Afterwards a short note at the bottom says what was logged,
+// with the next follow-up as calendar pages (3 days, a week, none) and Undo.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import type { Deal, Meeting } from '@/types/crm';
 import * as crm from '@/lib/crm';
 import { undoTouch, type AfterLog, type SavedTouch } from '@/lib/undo-touch';
+import Drawing, { type DrawingName } from '@/components/art/Drawing';
+import DayTile, { Tile, shortDate } from '@/components/art/Tile';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
-import { formatScheduleDate } from '@/utils/deal-schedule';
 import { addDaysToDateKey } from '@/utils/deal-workflow';
 import {
-  FOLLOWUP_OPTIONS, QUICK, QUICK_FOLLOWUP_DAYS, SAMPLE_CHECK_DAYS, buildQuickLog, followupPatch, type QuickKind,
+  FOLLOWUP_DAYS, QUICK, QUICK_FOLLOWUP_DAYS, SAMPLE_CHECK_DAYS, buildQuickLog, followupPatch, type QuickKind,
 } from '@/utils/quick-log';
 
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
@@ -141,9 +142,9 @@ export function useQuickLog(today: string) {
   return { log, busy, last, setFollowup, undo, close };
 }
 
-function shortDate(dateKey: string): string {
-  return formatScheduleDate(dateKey).replace(/ \d{4}$/, '');
-}
+const ART: Record<QuickKind, DrawingName> = {
+  dm: 'dm', call: 'call', no_answer: 'missed', email: 'email', visit: 'visit', sample: 'sample', reply: 'reply',
+};
 
 /** The note after a tap: what was logged, the next date with its options, and Undo. */
 export function LoggedNote({ entry, today, onFollowup, onUndo, onClose }: {
@@ -162,11 +163,7 @@ export function LoggedNote({ entry, today, onFollowup, onUndo, onClose }: {
 
   const dated = entry.days !== undefined;
   const when = entry.days == null ? null : shortDate(addDaysToDateKey(today, entry.days));
-  const what = entry.kind === 'reply'
-    ? `Reply saved · ${entry.name} · your move`
-    : entry.kind === 'sample'
-      ? `Sample sent · ${entry.name}${when ? ` · check it arrived ${when}` : ''}`
-      : `${QUICK[entry.kind].label} · ${entry.name}${dated ? (when ? ` · next follow-up ${when}` : ' · no follow-up date') : ''}`;
+  const next = entry.kind === 'reply' ? 'Your move' : when ? `${entry.kind === 'sample' ? 'Check it arrived' : 'Next'} ${when}` : dated ? 'No next date' : null;
 
   return (
     <div
@@ -176,34 +173,27 @@ export function LoggedNote({ entry, today, onFollowup, onUndo, onClose }: {
       onPointerLeave={() => setHold(false)}
       onFocusCapture={() => setHold(true)}
       onBlurCapture={() => setHold(false)}
-      className="lp-drop-in fixed bottom-[calc(16px+env(safe-area-inset-bottom,0px))] left-1/2 z-[80] grid w-[min(560px,calc(100%-32px))] -translate-x-1/2 gap-2 rounded-2xl bg-clay-ink px-4 py-3 text-clay-canvas shadow-xl"
+      className="lp-drop-in fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[80] w-[min(400px,calc(100%-24px))] -translate-x-1/2 rounded-3xl border border-clay-hairline bg-white px-4 py-3 text-clay-ink shadow-2xl lg:bottom-4 dark:bg-clay-card"
     >
-      <p className="text-[13.5px] leading-snug">{what}</p>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {dated && (
-          <>
-            <span className="mr-0.5 text-xs opacity-70">{entry.kind === 'sample' ? 'Check it arrived' : 'Next follow-up'}</span>
-            {FOLLOWUP_OPTIONS.map(option => (
-              <button
-                key={option.label}
-                type="button"
-                aria-pressed={entry.days === option.days}
-                onClick={() => onFollowup(option.days)}
-                className={clsx(
-                  'rounded-lg px-2.5 py-1 text-[12.5px] font-medium',
-                  entry.days === option.days ? 'bg-clay-canvas text-clay-ink' : 'bg-clay-canvas/15 hover:bg-clay-canvas/25',
-                  focusRing,
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </>
-        )}
-        <button type="button" onClick={onUndo} className={clsx('ml-auto rounded-lg px-2 py-1 text-[12.5px] font-medium underline underline-offset-2', focusRing)}>
+      <div className="flex items-center gap-3">
+        <Drawing name={ART[entry.kind]} pen className="h-10 w-10" />
+        <p className="min-w-0 flex-1 leading-snug">
+          <b className="block truncate text-[15px] font-semibold">{entry.name}</b>
+          <span className="text-[13px] text-clay-muted">{QUICK[entry.kind].label}{next && ` · ${next}`}</span>
+        </p>
+        <button type="button" onClick={onUndo} className={clsx('-mr-1 min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-clay-ink underline decoration-clay-hairline underline-offset-4 hover:decoration-clay-ink', focusRing)}>
           Undo
         </button>
       </div>
+      {dated && (
+        <div role="group" aria-label="Next follow-up" className="mt-1 grid grid-cols-3 gap-2">
+          {FOLLOWUP_DAYS.map(days => days === null ? (
+            <Tile key="none" small on={entry.days === null} label="None, no follow-up date" onClick={() => onFollowup(null)}><Drawing name="none" />None</Tile>
+          ) : (
+            <DayTile key={days} date={addDaysToDateKey(today, days)} today={today} on={entry.days === days} onClick={() => onFollowup(days)} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -62,7 +62,8 @@ import { SOURCE_FILTER_OPTIONS, buildSourceFunnel, filterDealsBySource, sourceBy
 import { buildLaneGateDecision } from '@/utils/lane-gate';
 import { buildDealCardPresentation } from '@/utils/deal-card';
 import { PageTransition, StaggerList, StaggerItem } from '@/components/motion';
-import { Blob, type BlobState } from '@/components/blob';
+import { Blob } from '@/components/blob';
+import LaneIcon from '@/components/LaneIcon';
 import { LANE_BLOB_STATE } from '@/utils/lane-blob';
 import { EASE_OUT, pressScale, springPress} from '@/lib/motion';
 
@@ -389,9 +390,9 @@ function DealsBoard() {
     await createDeal(deal);
   };
 
-  // A lane header's mascot: a landing wins, then a drag in progress, then the lane's own mood.
-  const laneMascot = (laneId: DealWorkflowAction): BlobState =>
-    celebrate?.laneId === laneId ? 'land' : activeDragId ? 'watch' : LANE_BLOB_STATE[laneId];
+  // Laya's line waits in the board's details, unless replies are stuck waiting for it.
+  const layaStalled = layaStatus?.health === 'stalled';
+  const layaLine = <LayaStatusLine status={layaStatus} load={layaLoad} now={statusNow} missingReplyWords={gapReport.counts['reply-words']} />;
 
   /* ─── Drag & drop lane moves with per-lane gatekeeping ─── */
   const handleDragStart = (event: DragStartEvent) => setActiveDragId(event.active.id as string);
@@ -656,9 +657,12 @@ function DealsBoard() {
           <p className="zams-eyebrow mb-1">{formatBangkokWeekdayDate()} · Bangkok</p>
           <h1 className="zams-display text-2xl md:text-[28px] leading-tight">Pipeline</h1>
         </div>
-        <button onClick={() => setIsModalOpen(true)} className="clay-btn-primary shrink-0 motion-press">
-          <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New deal</span>
-        </button>
+        {/* On a phone the + starts one. */}
+        <div className="hidden shrink-0 lg:block">
+          <button onClick={() => setIsModalOpen(true)} className="clay-btn-primary motion-press">
+            <Plus className="w-4 h-4" /> New deal
+          </button>
+        </div>
       </div>
 
 
@@ -751,14 +755,8 @@ function DealsBoard() {
             outcomes={outcomes}
             compact={compact}
             onToggleCompact={() => setCompact(!compact)}
-            status={(
-              <LayaStatusLine
-                status={layaStatus}
-                load={layaLoad}
-                now={statusNow}
-                missingReplyWords={gapReport.counts['reply-words']}
-              />
-            )}
+            status={layaStalled ? undefined : layaLine}
+            alert={layaStalled ? layaLine : undefined}
           />
 
           {attentionFilter === 'missing-data' && (
@@ -853,15 +851,17 @@ function DealsBoard() {
               {WORKFLOW_LANES.map(lane => (
                 <button
                   key={lane.id}
+                  type="button"
+                  aria-pressed={mobileLane === lane.id}
                   onClick={() => setMobileLane(lane.id)}
                   className={clsx(
                     'snap-start shrink-0 flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-medium min-h-[44px]',
-                    mobileLane === lane.id ? 'bg-clay-ink text-clay-canvas border-clay-ink' : 'bg-white dark:bg-clay-card text-clay-ink border-clay-hairline'
+                    mobileLane === lane.id ? 'border-2 border-clay-ink bg-clay-lavender/25 font-semibold text-clay-ink' : 'border-clay-hairline bg-white text-clay-ink dark:bg-clay-card'
                   )}
                 >
-                  <Blob state={LANE_BLOB_STATE[lane.id]} size={18} aria-label="" />
+                  <LaneIcon lane={lane.id} className="h-7 w-7" />
                   <span>{lane.shortLabel}</span>
-                  <span className={clsx('text-xs', mobileLane === lane.id ? 'text-clay-canvas/70' : 'text-clay-muted')}>{dealsByAction[lane.id].length} · {formatBaht(laneValues[lane.id])}</span>
+                  <span className="text-xs font-normal text-clay-muted">{dealsByAction[lane.id].length}</span>
                 </button>
               ))}
             </div>
@@ -872,7 +872,6 @@ function DealsBoard() {
               return (
                 <section data-lane-id={lane.id} className="rounded-xl border border-clay-hairline bg-clay-surface p-3">
                   <div data-lane-header className="mb-2 flex flex-wrap items-center gap-2">
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-clay-teal" aria-hidden="true" />
                     <h2 data-lane-title className="min-w-0 flex-1 text-base font-semibold text-clay-ink">{lane.shortLabel}</h2>
                     <span data-lane-stats className="whitespace-nowrap text-xs text-clay-muted">
                       {laneDeals.length} · {formatBaht(laneValues[lane.id])}
@@ -897,8 +896,8 @@ function DealsBoard() {
                       expanded={expandedLanes.has(lane.id)} onToggle={() => toggleLane(lane.id)} />
                     {laneDeals.length === 0 && (
                       <div className="border border-dashed border-clay-hairline rounded-xl px-3 py-8 text-center text-sm text-clay-muted-soft flex flex-col items-center gap-2">
-                        <Blob state={LANE_BLOB_STATE[lane.id]} size={40} aria-label="" />
-                        <span>No deals in this lane</span>
+                        <LaneIcon lane={lane.id} className="h-12 w-12 text-clay-ink" />
+                        <span>No deals here</span>
                       </div>
                     )}
                   </StaggerList>
@@ -913,9 +912,9 @@ function DealsBoard() {
                 {WORKFLOW_LANES.map(lane => (
                   <DroppableLane key={lane.id} laneId={lane.id} reduceMotion={reduceMotion}>
                     <div data-lane-header className="mb-3 shrink-0 flex flex-wrap items-center gap-1.5">
-                      {/* The lane's mascot: watches a card being dragged, bounces when one lands here. */}
-                      <span data-lane-mascot={laneMascot(lane.id)} className="-my-1 shrink-0" aria-hidden="true">
-                        <Blob state={laneMascot(lane.id)} size={22} follow={!!activeDragId} aria-label="" />
+                      {/* The lane's own drawing; it bumps when a card lands here. */}
+                      <span key={celebrate?.laneId === lane.id ? 'landed' : 'still'} className={clsx('-my-1 shrink-0 text-clay-ink', celebrate?.laneId === lane.id && 'lp-bump')}>
+                        <LaneIcon lane={lane.id} className="h-7 w-7" />
                       </span>
                       <h2 data-lane-title title={LANE_CRITERIA[lane.id]} className="min-w-0 flex-1 text-[13px] font-semibold text-clay-ink">{lane.shortLabel}</h2>
                       <span data-lane-stats title={`Weighted by stage probability: ${formatBaht(weightedLanes[lane.id])}`} className="shrink-0 whitespace-nowrap text-[11px] text-clay-muted">{dealsByAction[lane.id].length} · {formatBaht(laneValues[lane.id])}</span>
@@ -944,7 +943,7 @@ function DealsBoard() {
                           </div>
                         ) : (
                           <div className="text-center py-6 text-xs text-clay-muted-soft border-2 border-dashed border-clay-hairline rounded-lg flex flex-col items-center gap-2">
-                            <Blob state={LANE_BLOB_STATE[lane.id]} size={36} aria-label="" />
+                            <LaneIcon lane={lane.id} className="h-10 w-10 text-clay-ink" />
                             <span>Drop here</span>
                           </div>
                         )
@@ -1121,7 +1120,6 @@ function DealsBoard() {
         <LanePickerSheet
           deal={pickerDeal}
           currentLane={getWorkflowAction(pickerDeal)}
-          counts={dealsByAction}
           onPick={(target) => {
             setPickerDeal(null);
             setGate({ deal: pickerDeal, target });

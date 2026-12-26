@@ -3,12 +3,12 @@ import type { Deal } from '@/types/crm';
 import { dealNeedsReview } from '@/utils/deal-board';
 import { WORKFLOW_BY_ID, getWorkflowAction } from '@/utils/deal-workflow';
 
+/** What a deal needs before it can move to a lane, if anything. */
 export const LANE_CRITERIA: Record<string, string> = {
-  outreach: 'No gate',
-  reply: 'Requires: last outreach logged',
-  sample: 'Requires: address / send intent',
-  testing: 'Requires: sample delivered + date',
-  reschedule: 'Requires: follow-up date',
+  reply: 'Needs a message logged',
+  sample: 'Needs an address',
+  testing: 'Needs a sample and a date',
+  reschedule: 'Needs a date',
 };
 
 export function dueStateFor(deal: Deal, todayStr: string): 'overdue' | 'today' | null {

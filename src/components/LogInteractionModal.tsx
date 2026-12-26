@@ -15,10 +15,11 @@ import { undoTouch, type AfterLog, type SavedTouch } from '@/lib/undo-touch';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
+import DayTile, { Tile, shortDate } from '@/components/art/Tile';
 import FindRow, { foundKey, foundName } from '@/components/log/FindRow';
 import ModalShell from '@/components/motion/ModalShell';
 import { SAMPLE_STATUS_OPTIONS, WORKFLOW_BY_ID, addDaysToDateKey, getWorkflowAction } from '@/utils/deal-workflow';
-import { formatScheduleDate, type ScheduleIntent } from '@/utils/deal-schedule';
+import type { ScheduleIntent } from '@/utils/deal-schedule';
 import { localDateKey } from '@/utils/deal-board';
 import { findAccounts, type Found } from '@/utils/find-account';
 import { lanePrefill } from '@/utils/lane-playbook';
@@ -59,7 +60,6 @@ const TILES: { kind: Exclude<TouchKind, 'note'>; word: string; art: DrawingName 
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
 const field = 'w-full rounded-xl border border-clay-hairline bg-transparent px-3.5 text-base text-clay-ink placeholder:text-clay-muted focus:border-clay-ink/40 focus:outline-none focus:ring-2 focus:ring-clay-lavender/40';
 
-const shortDate = (dateKey: string) => formatScheduleDate(dateKey).replace(/^0/, '').replace(/ \d{4}$/, '');
 const dayOf = (dateKey: string) => Number(dateKey.slice(8, 10));
 const monthOf = (dateKey: string) => shortDate(dateKey).split(' ')[1];
 const sameIntent = (a: ScheduleIntent, b: ScheduleIntent) =>
@@ -407,16 +407,15 @@ function LogForm({
           <div role="group" aria-label="Next follow-up">
             <div className="grid grid-cols-4 gap-2">
               {pages.map(page => (
-                <Tile
+                <DayTile
                   key={page.date}
-                  small
+                  date={page.date}
+                  today={today}
                   on={!picking && sameIntent(page.intent, next)}
-                  label={page.intent.mode === 'preserve' ? `Keep ${shortDate(page.date)}` : shortDate(page.date)}
+                  label={page.intent.mode === 'preserve' ? `Keep ${shortDate(page.date)}` : undefined}
+                  pen={drawn === page.date}
                   onClick={() => chooseDate(page.date, page.intent)}
-                >
-                  <Drawing name="leaf" day={dayOf(page.date)} pen={drawn === page.date} />
-                  <span className={clsx(page.date < today && 'text-clay-error')}>{monthOf(page.date)}</span>
-                </Tile>
+                />
               ))}
               <Tile small on={picking || Boolean(ownDate)} label={ownDate ? `Pick a date, now ${shortDate(ownDate)}` : 'Pick a date'} onClick={() => { setPicking(true); setDrawn('pick'); setError(null); }}>
                 {ownDate ? <Drawing name="leaf" day={dayOf(ownDate)} /> : <Drawing name="pick" pen={drawn === 'pick'} />}
@@ -530,29 +529,6 @@ export function CloseButton({ onClick, disabled, label = 'Close' }: { onClick: (
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-label={label} className={clsx('-mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-clay-muted hover:bg-clay-surface hover:text-clay-ink disabled:opacity-40', focusRing)}>
       <X className="h-5 w-5" aria-hidden="true" />
-    </button>
-  );
-}
-
-/** A drawing with one word under it. */
-function Tile({ on, onClick, label, small = false, className, children }: {
-  on: boolean; onClick: () => void; label?: string; small?: boolean; className?: string; children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      aria-label={label}
-      onClick={onClick}
-      className={clsx(
-        'grid min-w-0 justify-items-center rounded-2xl border-2 text-sm transition-colors',
-        small ? 'gap-0.5 py-1.5' : className,
-        on ? 'border-clay-ink bg-clay-lavender/25 font-semibold'
-          : clsx('border-transparent', small ? 'hover:bg-clay-card dark:hover:bg-white/5' : 'bg-clay-card hover:border-clay-ink/20 dark:bg-white/5'),
-        focusRing,
-      )}
-    >
-      {children}
     </button>
   );
 }

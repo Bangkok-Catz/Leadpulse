@@ -12,19 +12,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { Building2, HeartHandshake, Inbox, Landmark, Mail, MessageCircle, Package, Phone, Search, Users, type LucideIcon } from 'lucide-react';
+import { Building2 } from 'lucide-react';
 import type { Company, Contact, Deal, Meeting } from '@/types/crm';
 import * as crm from '@/lib/crm';
 import RecentChanges from '@/components/RecentChanges';
+import { TOUCH_ART, type DrawingName } from '@/components/art/Drawing';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import { useCelebrate } from '@/components/game/Celebrate';
 import GameBar, { type MonthGoal } from '@/components/game/GameBar';
-import QuestList, { type QuestView } from '@/components/game/QuestList';
+import QuestList, { ListNote, type QuestView } from '@/components/game/QuestList';
 import { LoggedNote, useQuickLog } from '@/components/game/QuickLog';
 import type { AfterLog } from '@/lib/undo-touch';
 import { BadgeGrid, GameBoard, PointsRules, type BoardToken } from '@/components/game/GameBoard';
-import { LeadTools, ROUTE_ICON, useLeadActions } from '@/components/LeadActions';
+import { LeadTools, useLeadActions } from '@/components/LeadActions';
 import { useCloseDown } from '@/components/useCloseDown';
 import MessageDraft, { type DraftChannel } from '@/components/MessageDraft';
 import ReachOutSweep, { useSweepCount } from '@/components/ReachOutSweep';
@@ -71,9 +72,9 @@ interface ThisWeekQueueProps {
   onMood?: (state: BlobState) => void;
 }
 
-/** Icons for a step's channel (utils/quests.ts names them). */
-const CHANNEL_ICON: Record<Exclude<SeedChannel['key'], 'route'>, LucideIcon> = {
-  call: Phone, email: Mail, message: MessageCircle, meeting: Users, sample: Package, regular: HeartHandshake, funding: Landmark,
+/** The drawing for a step's channel (utils/quests.ts names them). */
+const CHANNEL_ART: Record<Exclude<SeedChannel['key'], 'route'>, DrawingName> = {
+  call: 'call', email: 'email', message: 'dm', meeting: 'visit', sample: 'sample', regular: 'face', funding: 'bank',
 };
 
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
@@ -205,7 +206,7 @@ export default function ThisWeekQueue({
     const { source } = seed;
     const logoUrl = source.type === 'lead' ? source.lead.company.logo_url : seed.companyId ? companiesById.get(seed.companyId)?.logo_url : null;
     const channel = seed.channel
-      ? { icon: seed.channel.key === 'route' ? ROUTE_ICON[seed.channel.routeType] : CHANNEL_ICON[seed.channel.key], label: seed.channel.label }
+      ? { art: seed.channel.key === 'route' ? TOUCH_ART[seed.channel.routeType] : CHANNEL_ART[seed.channel.key], label: seed.channel.label }
       : null;
     const base = { ...seed, logoUrl, channel, busy: quickBusy === seed.key };
     const label = seed.quick ? QUICK[seed.quick.primary].label : 'Done';
@@ -433,17 +434,10 @@ export default function ThisWeekQueue({
   const footnote: ReactNode = waitingLeads.length > 0 || sweepCount > 0 ? (
     <>
       {sweepCount > 0 && (
-        <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-clay-muted" data-testid="sweep-entry">
-          <Inbox className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1">{sweepCount} {sweepCount === 1 ? 'lead has' : 'leads have'} never been contacted.</span>
-          <button type="button" onClick={() => setSweepOpen(true)} className={clsx('shrink-0 rounded font-semibold text-clay-lavender hover:underline', focusRing)}>Sort the pile</button>
-        </p>
+        <ListNote art="dm" testId="sweep-entry" action={{ label: 'Sort', onClick: () => setSweepOpen(true) }}>{sweepCount} never contacted</ListNote>
       )}
       {waitingLeads.length > 0 && (
-        <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-clay-muted">
-          <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          {waitingLeads.length} {waitingLeads.length === 1 ? 'lead is' : 'leads are'} waiting for a way in ({waitingLeads.slice(0, 2).map(w => w.company.name).join(', ')}{waitingLeads.length > 2 ? '…' : ''}). Owner search runs Tue and Thu.
-        </p>
+        <ListNote art="wait"><span title="Owner search runs Tue and Thu">{waitingLeads.length} waiting for a way in</span></ListNote>
       )}
     </>
   ) : null;

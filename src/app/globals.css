@@ -317,6 +317,12 @@ body {
 }
 
 /* Buttons */
+/* The note after a one-tap log sits at the bottom; anything else pops up at the top meanwhile. */
+body:has([data-testid="logged-note"]) .lp-toasts {
+  top: 4.5rem;
+  bottom: auto;
+}
+
 .clay-btn-primary {
   background-color: var(--color-clay-ink);
   color: var(--color-clay-canvas);

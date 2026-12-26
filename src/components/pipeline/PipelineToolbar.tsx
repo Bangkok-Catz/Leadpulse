@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import clsx from 'clsx';
-import { SlidersHorizontal, Search, X } from 'lucide-react';
+import { ChevronDown, SlidersHorizontal, Search, X } from 'lucide-react';
 import type { Deal } from '@/types/crm';
 import type { BoardAttentionFilter, BoardSort } from '@/utils/deal-board';
 import { SOURCE_FILTER_OPTIONS, type SourceFilter } from '@/utils/acquisition-source';
@@ -36,8 +36,10 @@ interface PipelineToolbarProps {
   outcomes?: PipelineOutcomes;
   compact: boolean;
   onToggleCompact: () => void;
-  /** Laya's status, shown in the quiet line */
+  /** Laya's status, inside the quiet line's details */
   status?: ReactNode;
+  /** something that needs fixing, shown without opening anything */
+  alert?: ReactNode;
 }
 
 const chip = (active: boolean) => clsx(
@@ -49,7 +51,8 @@ const select = 'h-10 w-full rounded-lg border border-clay-hairline bg-white px-2
 
 /**
  * One row: search, the filters used every day as chips, everything else behind Filter, then
- * Sort. Below it one quiet line: the count, open pipeline, how the board works, Laya, density.
+ * Sort. Below it one quiet line, the count and what it is worth; a tap opens the rest: the
+ * forecast, win rates, Laya, card density and how the board works.
  */
 export default function PipelineToolbar({
   searchQuery,
@@ -77,6 +80,7 @@ export default function PipelineToolbar({
   compact,
   onToggleCompact,
   status,
+  alert,
 }: PipelineToolbarProps) {
   const [open, setOpen] = useState(false);
   // Open the menu towards whichever side has room for it.
@@ -255,40 +259,36 @@ export default function PipelineToolbar({
       </div>
     </section>
 
-    {/* One quiet line: what the board holds, how it works, Laya, and card density. */}
-    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-clay-muted">
-      <span>{visibleCount === totalCount ? `${totalCount} deals` : `${visibleCount} of ${totalCount} deals`}</span>
-      <details className="open:basis-full" aria-label="Pipeline insights">
-        <summary className="cursor-pointer list-none marker:hidden hover:text-clay-ink">
-          Open pipeline <span className="font-semibold text-clay-ink">{formatBaht(openPipelineValue)}</span> <span aria-hidden="true">⌄</span>
-        </summary>
-        <div className="mt-2 space-y-1">
-          <p>Weighted forecast · <span className="font-semibold text-clay-ink">{formatBaht(weightedForecast)}</span></p>
-          {outcomes && outcomes.winRate !== null && (
-            <p data-testid="pipeline-outcomes">
-              Win rate · <span className="font-semibold text-clay-ink">{outcomes.winRate}%</span> ({outcomes.won} won, {outcomes.lost} lost)
-              {outcomes.daysToWin && <> · Time to win · <span className="font-semibold text-clay-ink">{outcomes.daysToWin.average} days</span> (over {outcomes.daysToWin.deals} deals)</>}
-              {outcomes.daysToLose && <> · Time to lose · <span className="font-semibold text-clay-ink">{outcomes.daysToLose.average} days</span> (over {outcomes.daysToLose.deals})</>}
-            </p>
-          )}
-          {sourceRows.length > 0 && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {sourceRows.map(s => (
-                <span key={s.source}><span className="font-medium text-clay-body">{s.source}</span> {s.won}/{s.total} won · {s.rate.toFixed(0)}%</span>
-              ))}
-            </div>
-          )}
-        </div>
-      </details>
-      <details className="open:basis-full">
-        <summary className="cursor-pointer list-none marker:hidden hover:text-clay-ink">How this board works <span aria-hidden="true">⌄</span></summary>
-        <p className="mt-1 max-w-xl leading-relaxed">Drag along the five journey stages. Waiting on reply requires logged outreach; Sample requires an address and send intent; Testing needs delivery and a date; Follow-up needs a date. Won / Lost / Park are exits, never columns. Four outbound nudges maximum, then park.</p>
-      </details>
-      {status}
-      <button type="button" onClick={onToggleCompact} className="ml-auto rounded-md px-2 py-1 hover:bg-clay-surface hover:text-clay-ink">
-        {compact ? 'Show more detail' : 'Compact cards'}
-      </button>
-    </div>
+    <details className="group mb-3 text-xs text-clay-muted" aria-label="Pipeline insights">
+      <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1 rounded hover:text-clay-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender [&::-webkit-details-marker]:hidden">
+        {visibleCount === totalCount ? `${totalCount} deals` : `${visibleCount} of ${totalCount} deals`} ·{' '}
+        <span className="font-semibold text-clay-ink">{formatBaht(openPipelineValue)}</span>
+        <ChevronDown className="h-3.5 w-3.5 transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="mt-1 space-y-2 rounded-xl border border-clay-hairline bg-white p-3 dark:bg-clay-card">
+        <p>Weighted forecast · <span className="font-semibold text-clay-ink">{formatBaht(weightedForecast)}</span></p>
+        {outcomes && outcomes.winRate !== null && (
+          <p data-testid="pipeline-outcomes">
+            Win rate · <span className="font-semibold text-clay-ink">{outcomes.winRate}%</span> ({outcomes.won} won, {outcomes.lost} lost)
+            {outcomes.daysToWin && <> · Time to win · <span className="font-semibold text-clay-ink">{outcomes.daysToWin.average} days</span> (over {outcomes.daysToWin.deals} deals)</>}
+            {outcomes.daysToLose && <> · Time to lose · <span className="font-semibold text-clay-ink">{outcomes.daysToLose.average} days</span> (over {outcomes.daysToLose.deals})</>}
+          </p>
+        )}
+        {sourceRows.length > 0 && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {sourceRows.map(s => (
+              <span key={s.source}><span className="font-medium text-clay-body">{s.source}</span> {s.won}/{s.total} won · {s.rate.toFixed(0)}%</span>
+            ))}
+          </div>
+        )}
+        {status}
+        <p className="max-w-xl leading-relaxed">Drag a deal along the five stages. Waiting on reply needs a logged message; Sample needs an address; Testing and Follow-up need a date. Won, Lost and Park are exits, not columns. Four nudges at most, then park.</p>
+        <button type="button" onClick={onToggleCompact} className="-ml-2 min-h-8 rounded-md px-2 font-medium text-clay-ink hover:bg-clay-surface">
+          {compact ? 'Show more on each card' : 'Compact cards'}
+        </button>
+      </div>
+    </details>
+    {alert && <div className="mb-3">{alert}</div>}
     </>
   );
 }

@@ -6,8 +6,7 @@ import { WORKFLOW_BY_ID, SAMPLE_STATUS_OPTIONS } from '@/utils/deal-workflow';
 import { lanePrefill } from '@/utils/lane-playbook';
 import { localDateKey } from '@/utils/deal-board';
 import { formatScheduleDate } from '@/utils/deal-schedule';
-import { Blob } from '@/components/blob';
-import { LANE_BLOB_STATE } from '@/utils/lane-blob';
+import LaneIcon from '@/components/LaneIcon';
 import ContactPicker from '@/components/ContactPicker';
 import { X, Loader2, Phone, Mail, MessageCircle } from 'lucide-react';
 import clsx from 'clsx';
@@ -181,7 +180,7 @@ export default function LaneGateModal({ deal, targetLane, contacts = [], compani
         <div className="sticky top-0 bg-white dark:bg-clay-card border-b border-clay-hairline px-5 py-4 z-10">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <Blob state={LANE_BLOB_STATE[targetLane]} size={40} aria-label={lane.shortLabel} />
+              <LaneIcon lane={targetLane} className="h-11 w-11 text-clay-ink" />
               <div>
                 <p className="zams-eyebrow mb-0.5">Gate · {lane.shortLabel}</p>
                 <h2 className="text-sm font-semibold text-clay-ink leading-tight">

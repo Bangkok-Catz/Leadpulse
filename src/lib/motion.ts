@@ -103,18 +103,6 @@ export const sheetVariants: Variants = {
   },
 };
 
-export const drawerVariants: Variants = {
-  initial: { x: '-100%' },
-  animate: {
-    x: 0,
-    transition: tweenBase,
-  },
-  exit: {
-    x: '-100%',
-    transition: tweenFast,
-  },
-};
-
 export const toastVariants: Variants = {
   initial: { opacity: 0, y: 12, scale: 0.98 },
   animate: {

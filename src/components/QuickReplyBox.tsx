@@ -1,7 +1,7 @@
 'use client';
 
 // ─── Deal panel: paste the buyer's reply, one step ───
-// Paste, save. Records an inbound interaction and the deal's verbatim reply (the only
+// One line until it is tapped, then paste, save. Records an inbound interaction and the deal's verbatim reply (the only
 // text Laya judges) without opening the log form. Lane, schedule and next action stay.
 
 import { useState } from 'react';
@@ -9,6 +9,7 @@ import type { Deal } from '@/types/crm';
 import * as crm from '@/lib/crm';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
+import Drawing from '@/components/art/Drawing';
 import ActionButton from '@/components/ActionButton';
 import { localDateKey } from '@/utils/deal-board';
 import { REPLY_CHANNELS, buildQuickReply, type ReplyChannel } from '@/utils/quick-reply';
@@ -16,6 +17,7 @@ import { REPLY_CHANNELS, buildQuickReply, type ReplyChannel } from '@/utils/quic
 export default function QuickReplyBox({ deal }: { deal: Deal }) {
   const { addMeeting, logActivity, refresh } = useCrm();
   const { addToast } = useToast();
+  const [open, setOpen] = useState(false);
   const [words, setWords] = useState('');
   const [channel, setChannel] = useState<ReplyChannel>('dm');
   const [saving, setSaving] = useState(false);
@@ -38,6 +40,7 @@ export default function QuickReplyBox({ deal }: { deal: Deal }) {
       await refresh();
       setWords('');
       setSaved(true);
+      setOpen(false);
       addToast('Reply saved');
     } catch {
       setError('Could not save the reply. Check the deal and try again.');
@@ -46,18 +49,32 @@ export default function QuickReplyBox({ deal }: { deal: Deal }) {
     }
   };
 
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => { setOpen(true); setSaved(false); }}
+        data-testid="quick-reply-box"
+        className="flex min-h-12 w-full items-center gap-3 rounded-xl border border-clay-hairline px-3 text-left text-sm text-clay-ink hover:border-clay-ink/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender"
+      >
+        <Drawing name="reply" bold className="h-7 w-7" />
+        They replied
+        {saved && <span role="status" className="lp-rise ml-auto text-xs text-clay-success">Saved</span>}
+      </button>
+    );
+  }
+
   return (
-    <section aria-label="Paste the buyer's reply" data-testid="quick-reply-box" className="rounded-lg border border-clay-hairline p-3">
-      <label className="block text-xs font-medium text-clay-ink">
-        Paste the buyer&rsquo;s reply
-        <textarea
-          value={words}
-          onChange={event => { setWords(event.target.value); setSaved(false); }}
-          rows={3}
-          placeholder="Their exact words, as received"
-          className="mt-1 w-full rounded-lg border border-clay-hairline bg-transparent px-3 py-2 text-sm font-normal text-clay-ink placeholder:text-clay-muted focus:outline-none focus:ring-2 focus:ring-clay-ink/10"
-        />
-      </label>
+    <section aria-label="Paste the buyer's reply" data-testid="quick-reply-box" className="rounded-xl border border-clay-hairline p-3">
+      <textarea
+        value={words}
+        onChange={event => setWords(event.target.value)}
+        rows={3}
+        autoFocus
+        aria-label="Their exact words"
+        placeholder="Paste their reply"
+        className="w-full resize-none rounded-lg border border-clay-hairline bg-transparent px-3 py-2 text-base text-clay-ink placeholder:text-clay-muted focus:outline-none focus:ring-2 focus:ring-clay-lavender/40 md:text-sm"
+      />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <label className="text-xs text-clay-muted">
           <span className="sr-only">How the reply arrived</span>
@@ -67,9 +84,8 @@ export default function QuickReplyBox({ deal }: { deal: Deal }) {
           </select>
         </label>
         <ActionButton busy={saving} disabled={!words.trim()} onClick={save}>Save reply</ActionButton>
-        {saved ? (
-          <span role="status" className="lp-rise text-xs text-clay-success">Saved</span>
-        ) : deal.buyer_reply ? <span className="text-[11px] text-clay-muted">Replaces the saved reply.</span> : null}
+        <button type="button" onClick={() => setOpen(false)} disabled={saving} className="h-8 rounded-lg px-2 text-xs text-clay-muted hover:text-clay-ink">Cancel</button>
+        {deal.buyer_reply && <span className="text-[11px] text-clay-muted">Replaces the last one.</span>}
       </div>
       {error && <p role="alert" className="mt-1.5 text-xs text-clay-error">{error}</p>}
     </section>

@@ -2,30 +2,12 @@
 
 import { useState } from 'react';
 import { Meeting, Contact, Company, Deal, MEETING_TYPE_LABELS } from '@/types/crm';
-import {
-  Phone,
-  Mail,
-  MessageCircle,
-  Users,
-  FileText,
-  Package,
-  Bell,
-  Gift,
-  X,
-  ArrowRight,
-} from 'lucide-react';
+import { X, ArrowRight } from 'lucide-react';
 import clsx from 'clsx';
+import Drawing, { TOUCH_ART } from '@/components/art/Drawing';
 
-const TYPE_ICON: Record<Meeting['type'], React.ReactNode> = {
-  call: <Phone className="w-4 h-4" />,
-  email: <Mail className="w-4 h-4" />,
-  dm: <MessageCircle className="w-4 h-4" />,
-  meeting: <Users className="w-4 h-4" />,
-  note: <FileText className="w-4 h-4" />,
-  sample_sent: <Package className="w-4 h-4" />,
-  nudge: <Bell className="w-4 h-4" />,
-  reward: <Gift className="w-4 h-4" />,
-};
+/** They wrote or called back: the reply bubble, whatever the channel. */
+const artOf = (m: Meeting) => (m.direction === 'inbound' ? 'reply' : TOUCH_ART[m.type]);
 
 const OUTCOME_CHIP: Record<string, string> = {
   positive: 'bg-clay-success/10 text-clay-success border-clay-success/20',
@@ -80,9 +62,9 @@ export default function InteractionThread({
 
   if (!meetings.length) {
     return (
-      <div className="rounded-xl border border-dashed border-clay-hairline px-4 py-8 text-center">
-        <p className="text-sm text-clay-muted">No interactions yet</p>
-        <p className="text-xs text-clay-muted-soft mt-1">Log a call, email, or note to start the history.</p>
+      <div className="grid justify-items-center gap-2 rounded-xl border border-dashed border-clay-hairline px-4 py-6">
+        <Drawing name="dm" className="h-12 w-12 text-clay-ink" />
+        <p className="text-sm text-clay-muted">Nothing logged yet</p>
       </div>
     );
   }
@@ -105,7 +87,7 @@ export default function InteractionThread({
             onClick={() => setOpenId(m.id)}
             className="w-full flex items-start gap-3 rounded-xl border border-clay-hairline bg-white dark:bg-clay-card px-3 py-3 text-left active:bg-clay-surface transition-colors min-h-[44px]"
           >
-            <span className="shrink-0 mt-0.5 text-clay-muted">{TYPE_ICON[m.type]}</span>
+            <Drawing name={artOf(m)} bold className="h-8 w-8 text-clay-ink" />
             <span className="flex-1 min-w-0">
               <span className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-clay-ink truncate">
@@ -142,7 +124,7 @@ export default function InteractionThread({
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold text-clay-ink flex items-center gap-2">
-                {TYPE_ICON[openMeeting.type]}
+                <Drawing name={artOf(openMeeting)} bold className="h-8 w-8" />
                 {MEETING_TYPE_LABELS[openMeeting.type]}
               </h3>
               <button onClick={() => setOpenId(null)} className="p-2 text-clay-muted active:bg-clay-surface rounded-lg" aria-label="Close">

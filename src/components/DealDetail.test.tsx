@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Deal } from '@/types/crm';
+import { shortDate } from '@/components/art/Tile';
 import { localDateKey } from '@/utils/deal-board';
 import { addDaysToDateKey } from '@/utils/deal-workflow';
 import { LANE_PLAYBOOKS } from '@/utils/lane-playbook';
@@ -294,11 +295,8 @@ describe('DealDetail cadence', () => {
       <DealDetail deal={{ ...deal, followup_date: '2020-01-01' }} onClose={vi.fn()} onSaved={onSaved} />
     );
 
-    const expected = new Date();
-    expected.setDate(expected.getDate() + 3);
-    const expectedKey = localDateKey(expected);
-
-    fireEvent.click(screen.getByRole('button', { name: '+3 days' }));
+    const expectedKey = addDaysToDateKey(localDateKey(), 3);
+    fireEvent.click(screen.getByRole('button', { name: shortDate(expectedKey) }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledTimes(1);
@@ -317,7 +315,7 @@ describe('DealDetail cadence', () => {
       <DealDetail deal={{ ...deal, followup_date: '2020-01-01' }} onClose={vi.fn()} onSaved={onSaved} />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '+1 day' }));
+    fireEvent.click(screen.getByRole('button', { name: shortDate(addDaysToDateKey(localDateKey(), 1)) }));
 
     expect(await screen.findByText(/Could not save: network down/)).toBeTruthy();
     expect(onSaved).not.toHaveBeenCalled();
@@ -327,9 +325,7 @@ describe('DealDetail cadence', () => {
   it('offers no snooze chips on a closed deal', () => {
     render(<DealDetail deal={{ ...deal, stage: 'closed_won' }} onClose={vi.fn()} onSaved={vi.fn()} />);
 
-    expect(screen.queryByRole('button', { name: '+1d' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '+3d' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Next week' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Move the follow-up' })).toBeNull();
   });
 });
 

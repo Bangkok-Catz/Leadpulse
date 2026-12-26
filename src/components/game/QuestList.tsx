@@ -12,17 +12,32 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ChevronDown, PenLine, Snowflake, Trophy, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, PenLine, Snowflake } from 'lucide-react';
+import Drawing, { type DrawingName } from '@/components/art/Drawing';
+import { Tile } from '@/components/art/Tile';
 import CompanyLogo from '@/components/CompanyLogo';
 import { useCelebrate } from '@/components/game/Celebrate';
 import { RUN_SIZE, isCold, isQuestDone, type DoneEntry, type Quest, type QuestKind } from '@/utils/game';
 import { QUICK, type QuickKind } from '@/utils/quick-log';
 
+/** The other ways to log a step, as the log form draws them. */
+const WAY: Record<QuickKind, { word: string; art: DrawingName }> = {
+  reply: { word: 'Reply', art: 'reply' },
+  dm: { word: 'DM', art: 'dm' },
+  call: { word: 'Call', art: 'call' },
+  no_answer: { word: 'No answer', art: 'missed' },
+  email: { word: 'Email', art: 'email' },
+  sample: { word: 'Sample', art: 'sample' },
+  visit: { word: 'Visit', art: 'visit' },
+};
+
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
+
+const wayTile = 'content-start gap-1 px-1 py-2 text-xs! sm:w-20';
 
 export interface QuestView extends Quest {
   logoUrl?: string | null;
-  channel: { icon: LucideIcon; label: string } | null;
+  channel: { art: DrawingName; label: string } | null;
   /** a calm word under the name: "Replied", "At risk", "New lead" */
   tag: string | null;
   /** shown when Details is opened */
@@ -98,7 +113,6 @@ function QuestRow({ shown }: { shown: Shown }) {
   const chip = useRef<HTMLSpanElement | null>(null);
   const { fire } = useCelebrate();
   useEffect(() => { if (ghost) fire('burst', chip.current); }, [ghost, fire]);
-  const Icon = q.channel?.icon;
   const detailId = `quest-${q.key.replace(/[^a-z0-9-]/gi, '-')}`;
   const choicesId = `${detailId}-ways`;
   const writeId = `${detailId}-write`;
@@ -136,9 +150,9 @@ function QuestRow({ shown }: { shown: Shown }) {
               : <span className="font-semibold text-clay-error">{q.late}d late</span>)}
             {q.held && <span className="font-semibold text-clay-error">On hold — check before contacting</span>}
             {q.tag && <span>{q.tag}</span>}
-            {q.channel && Icon && <span className="inline-flex items-center gap-1"><Icon className="h-3.5 w-3.5" aria-hidden="true" />{q.channel.label}</span>}
+            {q.channel && <span className="inline-flex items-center gap-1"><Drawing name={q.channel.art} bold className="h-5 w-5 text-clay-ink" />{q.channel.label}</span>}
             {q.detail && (
-              <button type="button" aria-expanded={open} aria-controls={detailId} onClick={() => setOpen(v => !v)} className={clsx('inline-flex items-center gap-0.5 hover:text-clay-ink', focusRing)}>
+              <button type="button" aria-expanded={open} aria-controls={detailId} onClick={() => setOpen(v => !v)} className={clsx('inline-flex items-center gap-0.5 hover:text-clay-ink max-md:-my-3', focusRing)}>
                 Details<ChevronDown className={clsx('h-3.5 w-3.5 transition-transform duration-200', open && 'rotate-180')} aria-hidden="true" />
               </button>
             )}
@@ -172,7 +186,7 @@ function QuestRow({ shown }: { shown: Shown }) {
             <span className="max-sm:sr-only">Done</span>
           </span>
         ) : q.quick && !q.held ? (
-          <span className="inline-flex h-9 shrink-0 overflow-hidden rounded-[10px] bg-clay-ink text-clay-canvas">
+          <span className="inline-flex h-9 shrink-0 overflow-hidden rounded-[10px] bg-clay-ink text-clay-canvas max-md:h-11">
             <button
               type="button"
               onClick={() => q.quick?.onLog(q.quick.primary)}
@@ -215,16 +229,12 @@ function QuestRow({ shown }: { shown: Shown }) {
         </div>
       </div>
       {!ghost && q.quick && choosing && (
-        <div id={choicesId} role="group" aria-label={`Other ways to log ${q.name}`} className="flex flex-wrap gap-1.5 pb-2.5 pl-[52px] pr-1.5">
+        <div id={choicesId} role="group" aria-label={`Other ways to log ${q.name}`} className={clsx('grid gap-1.5 px-1.5 pb-3 sm:flex sm:flex-wrap sm:pl-[52px]', q.quick.others.length + (q.quick.onForm ? 1 : 0) === 5 ? 'grid-cols-5' : 'grid-cols-4')}>
           {q.quick.others.map(kind => (
-            <button key={kind} type="button" onClick={() => pick(kind)} className={clsx('rounded-lg border border-clay-hairline px-2.5 py-1 text-[12.5px] font-medium text-clay-ink hover:border-clay-lavender hover:bg-clay-lavender/10', focusRing)}>
-              {QUICK[kind].label}
-            </button>
+            <Tile key={kind} onClick={() => pick(kind)} className={wayTile}><Drawing name={WAY[kind].art} pen className="h-9 w-9" />{WAY[kind].word}</Tile>
           ))}
           {q.quick.onForm && (
-            <button type="button" onClick={() => { setChoosing(false); q.quick?.onForm?.(); }} className={clsx('rounded-lg px-2.5 py-1 text-[12.5px] font-medium text-clay-muted underline decoration-clay-hairline underline-offset-2 hover:text-clay-ink', focusRing)}>
-              Full log form
-            </button>
+            <Tile onClick={() => { setChoosing(false); q.quick?.onForm?.(); }} label="More, open the full log form" className={wayTile}><Drawing name="more" pen className="h-9 w-9" />More</Tile>
           )}
         </div>
       )}
@@ -242,7 +252,7 @@ function QuestRow({ shown }: { shown: Shown }) {
             onChange={event => setWords(event.target.value)}
             rows={2}
             autoFocus
-            placeholder="Paste their words (optional). LeadPulse reads them for questions."
+            placeholder="Paste their reply"
             className="w-full rounded-lg border border-clay-hairline bg-transparent px-3 py-2 text-sm text-clay-ink placeholder:text-clay-muted focus:outline-none focus:ring-2 focus:ring-clay-lavender/40"
           />
           <div className="flex gap-2">
@@ -266,6 +276,22 @@ function List({ items, label }: { items: Shown[]; label: string }) {
         {items.map(s => <QuestRow key={s.quest.key} shown={s} />)}
       </AnimatePresence>
     </ol>
+  );
+}
+
+/** One line under the list: what is waiting elsewhere, and the way to it. */
+export function ListNote({ art, testId, action, children }: {
+  art: DrawingName;
+  testId?: string;
+  action?: { label: string; onClick: () => void };
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-11 items-center gap-2.5 border-t border-clay-hairline px-1 text-[13px] text-clay-body" data-testid={testId}>
+      <Drawing name={art} bold className="h-6 w-6 text-clay-ink" />
+      <span className="min-w-0 flex-1">{children}</span>
+      {action && <button type="button" onClick={action.onClick} className={clsx('min-h-11 shrink-0 rounded px-1 font-semibold text-clay-lavender hover:underline', focusRing)}>{action.label}</button>}
+    </div>
   );
 }
 
@@ -317,14 +343,11 @@ export default function QuestList({ run, next, done, touchesToday, primed, runPu
   return (
     <section id="follow-ups" aria-labelledby="run-head" className="min-w-0 scroll-mt-4 rounded-2xl border border-clay-hairline bg-white p-4 dark:bg-clay-card">
       {decisions}
-      <div className="mb-1 flex items-baseline justify-between gap-3">
-        <h2 id="run-head" className="text-[15px] font-semibold text-clay-ink">Today&apos;s run</h2>
-        <span className="text-xs text-clay-muted">Biggest steps first</span>
-      </div>
+      <h2 id="run-head" className="mb-1 text-[15px] font-semibold text-clay-ink">Today&apos;s run</h2>
 
       {finished && runShown.length === 0 ? (
         <div key={runPulse} className={clsx('flex items-center gap-2.5 rounded-xl bg-clay-mint/20 px-3 py-3 text-[13px] font-medium text-clay-ink', runPulse > 0 && 'lp-drop-in lp-shine')} role="status" data-testid="run-done">
-          <Trophy className={clsx('h-5 w-5 shrink-0 text-clay-ochre', runPulse > 0 && 'lp-medal')} aria-hidden="true" />
+          <Drawing name="won" bold className={clsx('h-8 w-8', runPulse > 0 && 'lp-medal')} />
           Run done{touchesToday > RUN_SIZE ? `, plus ${touchesToday - RUN_SIZE} extra` : ''}. Anything under Up next still counts.
         </div>
       ) : runShown.length === 0 ? (
@@ -333,10 +356,7 @@ export default function QuestList({ run, next, done, touchesToday, primed, runPu
         <List items={runShown} label="Today's run" />
       )}
 
-      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-[0.07em] text-clay-muted">Up next</h3>
-        <span className="text-xs text-clay-muted">Each one still counts</span>
-      </div>
+      <h3 className="mt-4 text-[11px] font-semibold uppercase tracking-[0.07em] text-clay-muted">Up next</h3>
       {next.length > 0 && (
         <div role="tablist" aria-label="Show" className="no-scrollbar -mx-1 mt-1.5 mb-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
           {chips.map(c => (
@@ -369,38 +389,36 @@ export default function QuestList({ run, next, done, touchesToday, primed, runPu
         </button>
       )}
       {coldCount > 0 && active !== 'cold' && (
-        <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-clay-muted" data-testid="cold-entry">
-          <Snowflake className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1">{coldCount} {coldCount === 1 ? 'step has' : 'steps have'} gone cold: more than a month past their date.</span>
-          <button type="button" onClick={() => { setFilter('cold'); setShowAll(false); }} className={clsx('shrink-0 rounded font-semibold text-clay-lavender hover:underline', focusRing)}>Re-plan</button>
-        </p>
+        <ListNote art="park" testId="cold-entry" action={{ label: 'Re-plan', onClick: () => { setFilter('cold'); setShowAll(false); } }}>
+          <span title="More than a month past their date">{coldCount} gone cold</span>
+        </ListNote>
       )}
       {footnote}
 
-      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-[0.07em] text-clay-muted">Done today</h3>
-        {done.length > 0 && <span className="text-xs text-clay-muted">{touchesToday} {touchesToday === 1 ? 'touch' : 'touches'} · {points} pts</span>}
-      </div>
-      <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="done-today">
-        {done.length === 0 ? (
-          <span className="text-[12.5px] text-clay-muted-soft">Nothing yet. Each step you finish lands here.</span>
-        ) : (
-          <AnimatePresence initial={false}>
-            {done.map(d => (
-              <motion.span key={d.key} layout initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 520, damping: 22 }}>
-                <Link
-                  href={d.dealId ? `/deals?deal=${encodeURIComponent(d.dealId)}` : d.companyId ? `/companies?company=${encodeURIComponent(d.companyId)}` : '#'}
-                  className={clsx('inline-flex items-center gap-1.5 rounded-lg bg-clay-mint/20 px-2 py-1 text-[12.5px] text-clay-ink hover:bg-clay-mint/30', focusRing)}
-                >
-                  <Check className="h-3.5 w-3.5 text-clay-success" aria-hidden="true" />
-                  {d.name}
-                  {d.points > 0 && <span className="zams-mono text-[11px] text-clay-muted">+{d.points}</span>}
-                </Link>
-              </motion.span>
-            ))}
-          </AnimatePresence>
-        )}
-      </div>
+      {done.length > 0 && (
+        <>
+          <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.07em] text-clay-muted">Done today</h3>
+            <span className="text-xs text-clay-muted">{touchesToday} {touchesToday === 1 ? 'touch' : 'touches'} · {points} pts</span>
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="done-today">
+            <AnimatePresence initial={false}>
+              {done.map(d => (
+                <motion.span key={d.key} layout initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 520, damping: 22 }}>
+                  <Link
+                    href={d.dealId ? `/deals?deal=${encodeURIComponent(d.dealId)}` : d.companyId ? `/companies?company=${encodeURIComponent(d.companyId)}` : '#'}
+                    className={clsx('inline-flex items-center gap-1.5 rounded-lg bg-clay-mint/20 px-2 py-1 text-[12.5px] text-clay-ink hover:bg-clay-mint/30', focusRing)}
+                  >
+                    <Check className="h-3.5 w-3.5 text-clay-success" aria-hidden="true" />
+                    {d.name}
+                    {d.points > 0 && <span className="zams-mono text-[11px] text-clay-muted">+{d.points}</span>}
+                  </Link>
+                </motion.span>
+              ))}
+            </AnimatePresence>
+          </div>
+        </>
+      )}
     </section>
   );
 }

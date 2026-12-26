@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import type { Company, Contact, Deal } from '@/types/crm';
+import { shortDate } from '@/components/art/Tile';
 import { addDaysToDateKey } from '@/utils/deal-workflow';
 import { businessDateKey } from '@/utils/business-time';
 
@@ -252,8 +253,8 @@ describe('This week page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
     const ways = screen.getByRole('group', { name: 'Other ways to log Synthetic Bakery' });
-    expect(within(ways).getAllByRole('button').map(b => b.textContent)).toEqual(['They replied', 'Called', 'Called, no answer', 'Emailed', 'Sample sent', 'Visited', 'Full log form']);
-    fireEvent.click(within(ways).getByRole('button', { name: 'Full log form' }));
+    expect(within(ways).getAllByRole('button').map(b => b.textContent)).toEqual(['Reply', 'Call', 'No answer', 'Email', 'Sample', 'Visit', 'More']);
+    fireEvent.click(within(ways).getByRole('button', { name: 'More, open the full log form' }));
     expect(screen.getByTestId('log-modal').textContent).toContain('synthetic-deal-1');
     expect(screen.queryByRole('button', { name: /send|contact now/i })).toBeNull();
   });
@@ -275,9 +276,9 @@ describe('This week page', () => {
     })]);
     await waitFor(() => expect(crmApi.updateDealIfUnchanged).toHaveBeenCalledWith('synthetic-deal-1', 'v1', { followup_date: addDaysToDateKey(today(), 3) }));
     const note = await screen.findByTestId('logged-note');
-    expect(note.textContent).toMatch(/Called · Synthetic Bakery · next follow-up/);
+    expect(note.textContent).toContain(`Called · Next ${shortDate(addDaysToDateKey(today(), 3))}`);
 
-    fireEvent.click(within(note).getByRole('button', { name: '+1 week' }));
+    fireEvent.click(within(note).getByRole('button', { name: shortDate(addDaysToDateKey(today(), 7)) }));
     await waitFor(() => expect(crmApi.updateDealIfUnchanged).toHaveBeenLastCalledWith('synthetic-deal-1', 'v1', { followup_date: addDaysToDateKey(today(), 7) }));
 
     fireEvent.click(within(screen.getByTestId('logged-note')).getByRole('button', { name: 'Undo' }));
@@ -316,7 +317,7 @@ describe('This week page', () => {
     await waitFor(() => expect(addMeeting).toHaveBeenCalledWith(expect.objectContaining({ company_id: 'synthetic-company-1', deal_id: null, type: 'dm' })));
   });
 
-  it('saves the buyer\'s words when They replied is logged', async () => {
+  it('saves the buyer\'s words when a reply is logged', async () => {
     crmApi.updateDealIfUnchanged.mockClear();
     const addMeeting = vi.fn(async () => ({ id: 'meeting-2' }));
     const deal = makeDeal({ workflow_action: 'reply', buyer_reply: null, updated_at: 'v1' });
@@ -324,7 +325,7 @@ describe('This week page', () => {
     render(<TodayPage />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
-    fireEvent.click(screen.getByRole('button', { name: 'They replied' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reply' }));
     fireEvent.change(screen.getByLabelText('Their words'), { target: { value: 'Can we taste it Friday?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save reply' }));
     await waitFor(() => expect(addMeeting).toHaveBeenCalledWith(expect.objectContaining({ direction: 'inbound', deal_id: 'synthetic-deal-1' })));
@@ -336,7 +337,7 @@ describe('This week page', () => {
     render(<TodayPage />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Full log form' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More, open the full log form' }));
     expect(screen.getByTestId('log-modal').textContent).toContain('synthetic-company-1');
   });
 
@@ -361,7 +362,7 @@ describe('This week page', () => {
     render(<TodayPage />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Full log form' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More, open the full log form' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save log' }));
 
     await waitFor(() => expect(crmApi.updateCompany).toHaveBeenCalledOnce());
@@ -379,7 +380,7 @@ describe('This week page', () => {
     render(<TodayPage />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Full log form' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More, open the full log form' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save log for another account' }));
 
     await waitFor(() => expect(addMeeting).toHaveBeenCalledOnce());

@@ -169,12 +169,8 @@ export function buildQuickLog(input: QuickLogInput): QuickLog {
   };
 }
 
-/** The follow-up options offered after a tap, as days from today (null = no date). */
-export const FOLLOWUP_OPTIONS: readonly { days: number | null; label: string }[] = [
-  { days: 3, label: '+3 days' },
-  { days: 7, label: '+1 week' },
-  { days: null, label: 'No date' },
-];
+/** The follow-up choices offered after a tap, as days from today (null = no date). */
+export const FOLLOWUP_DAYS: readonly (number | null)[] = [QUICK_FOLLOWUP_DAYS, 7, null];
 
 /** The deal patch for a follow-up chosen after the tap. */
 export function followupPatch(today: string, days: number | null): Pick<Deal, 'followup_date'> {
