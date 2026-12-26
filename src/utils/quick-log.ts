@@ -18,7 +18,6 @@ import { actionChannel } from './action-channel';
 import { buyerReplyUpdate } from './buyer-reply';
 import { addDaysToDateKey, getWorkflowAction } from './deal-workflow';
 import { buildInteractionWorkflowUpdate } from './interaction-workflow';
-import { buildLaneGateDecision } from './lane-gate';
 import { LANE_PLAYBOOKS } from './lane-playbook';
 
 export type QuickKind = 'sample' | 'dm' | 'call' | 'no_answer' | 'email' | 'visit' | 'reply';
@@ -126,17 +125,16 @@ export function buildQuickLog(input: QuickLogInput): QuickLog {
     if (!canSendSample(deal)) throw new Error('This deal is closed. Open it to log what happened.');
     const followupDate = addDaysToDateKey(today, SAMPLE_CHECK_DAYS);
     // Testing already counts as further along: the deal stays there with its sample marked sent.
-    const { updates, meeting } = buildLaneGateDecision(deal, {
-      target: getWorkflowAction(deal) === 'testing' ? 'testing' : 'sample', sample_status: 'sent', followup_date: followupDate,
-      next_action: LANE_PLAYBOOKS.sample?.nextAction ?? null, contact_ids: contactIds,
-    }, { dateKey: today });
-    const patch: Partial<Deal> = { ...updates, sample_status: 'sent', followup_date: followupDate };
-    const sampleMeeting: NewMeeting = meeting ?? {
-      description: QUICK.sample.label, type: 'sample_sent', date: today, company_id: deal.company_id, contact_ids: contactIds,
-      deal_id: deal.id, product: deal.product || 'Butter', summary: null, outcome: null, followup_date: followupDate, direction: 'outbound',
+    const patch: Partial<Deal> = {
+      workflow_action: getWorkflowAction(deal) === 'testing' ? 'testing' : 'sample',
+      nudge_stage: null, sample_status: 'sent', followup_date: followupDate,
+      ...(LANE_PLAYBOOKS.sample && { next_action: LANE_PLAYBOOKS.sample.nextAction }),
     };
     return {
-      meeting: { ...sampleMeeting, description: QUICK.sample.label, product: deal.product || 'Butter', followup_date: followupDate },
+      meeting: {
+        description: QUICK.sample.label, type: 'sample_sent', date: today, company_id: deal.company_id, contact_ids: contactIds,
+        deal_id: deal.id, product: deal.product || 'Butter', summary: null, outcome: null, followup_date: followupDate, direction: 'outbound',
+      },
       dealPatch: patch, before: beforeOf(deal, patch), followupDate,
     };
   }

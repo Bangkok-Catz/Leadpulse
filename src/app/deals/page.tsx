@@ -13,12 +13,11 @@ import PipelineToolbar from '@/components/pipeline/PipelineToolbar';
 import { SourceFunnelLine, SourceSelect } from '@/components/pipeline/SourceFunnel';
 import ReviewQueue from '@/components/pipeline/ReviewQueue';
 import DealsTable from '@/components/pipeline/DealsTable';
-import LanePickerSheet from '@/components/pipeline/LanePickerSheet';
 import { DraggableCard, DroppableLane } from '@/components/pipeline/BoardDnd';
-import { LANE_CRITERIA, dueStateFor, whyNow } from '@/components/pipeline/board-view';
+import { dueStateFor, whyNow } from '@/components/pipeline/board-view';
 import DealDetail from '@/components/DealDetail';
 import DealCardContent from '@/components/DealCardContent';
-import LaneGateModal, { LaneGatePayload } from '@/components/LaneGateModal';
+import MoveDealModal from '@/components/MoveDealModal';
 import ReviewFixModal, { ReviewFixPayload } from '@/components/ReviewFixModal';
 import { useToast } from '@/components/ToastProvider';
 import { CelebrateProvider, useCelebrate } from '@/components/game/Celebrate';
@@ -59,7 +58,7 @@ import { calculateLeadScore, scoreToTier, type LeadTier } from '@/utils/lead-sco
 import { BoardAttentionFilter, BoardSort, capLane, LANE_CARD_CAP, reviewReasons, REVIEW_LABEL, buildReviewReport, buildReviewFix, filterAndSortBoardDeals, findDealsMatchingSearch, getDoNowCounts, localDateKey } from '@/utils/deal-board';
 import { MARKED_WON_LABEL, buildCloseUpdate } from '@/utils/deal-close';
 import { SOURCE_FILTER_OPTIONS, buildSourceFunnel, filterDealsBySource, sourceByCompany, type SourceFilter } from '@/utils/acquisition-source';
-import { buildLaneGateDecision } from '@/utils/lane-gate';
+import type { MoveStep } from '@/utils/move-deal';
 import { buildDealCardPresentation } from '@/utils/deal-card';
 import { PageTransition, StaggerList, StaggerItem } from '@/components/motion';
 import { Blob } from '@/components/blob';
@@ -92,10 +91,10 @@ function DealsBoard() {
   const [mobileLane, setMobileLane] = useState<DealWorkflowAction>('outreach');
   const [selectedDeal, setSelectedDeal] = useQuerySelection('deal');
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
-  const [gate, setGate] = useState<{ deal: Deal; target: DealWorkflowAction } | null>(null);
+  /** the deal being moved, with the step it was dropped on */
+  const [moving, setMoving] = useState<{ deal: Deal; step?: MoveStep } | null>(null);
   const [reviewFix, setReviewFix] = useState<{ deal: Deal; reasons: ReturnType<typeof reviewReasons> } | null>(null);
   const [celebrate, setCelebrate] = useState<{ dealId: string; laneId: DealWorkflowAction } | null>(null);
-  const [pickerDeal, setPickerDeal] = useState<Deal | null>(null);
   // `/deals?missing=<gap|all>` (the This week links) lands on the Missing data filter.
   // `/deals?filter=waiting-on-you` does the same for that filter.
   const searchParams = useSearchParams();
@@ -123,7 +122,7 @@ function DealsBoard() {
     return SOURCE_FILTER_OPTIONS.some(option => option.value === requested) ? requested as SourceFilter : 'all';
   });
 
-  const { deals: dbDeals, contacts: dbContacts, companies: dbCompanies, meetings: dbMeetings, activities, loading, refresh, logActivity, addMeeting } = useCrm();
+  const { deals: dbDeals, contacts: dbContacts, companies: dbCompanies, meetings: dbMeetings, activities, loading, refresh, logActivity } = useCrm();
   const { openDeal } = useFind();
   const { addToast } = useToast();
   const reduceMotion = usePrefersReducedMotion();
@@ -382,7 +381,7 @@ function DealsBoard() {
   const layaStalled = layaStatus?.health === 'stalled';
   const layaLine = <LayaStatusLine status={layaStatus} load={layaLoad} now={statusNow} missingReplyWords={gapReport.counts['reply-words']} />;
 
-  /* ─── Drag & drop lane moves with per-lane gatekeeping ─── */
+  /* ─── Drop a card on a column: the move form opens on that step ─── */
   const handleDragStart = (event: DragStartEvent) => setActiveDragId(event.active.id as string);
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -395,72 +394,13 @@ function DealsBoard() {
     if (!deal) return;
     const current = getWorkflowAction(deal);
     if (over === current) return;
-    setGate({ deal, target: over as DealWorkflowAction });
+    setMoving({ deal, step: over as MoveStep });
   };
 
-  const handleGateConfirm = async (payload: LaneGatePayload) => {
-    if (!gate) return;
-    const { deal, target } = gate;
-    const lane = WORKFLOW_BY_ID[target];
-    const before: Partial<Deal> = {
-      workflow_action: getWorkflowAction(deal),
-      sample_status: deal.sample_status || null,
-      nudge_stage: deal.nudge_stage || null,
-      followup_date: deal.followup_date,
-      stage: deal.stage,
-      next_action: deal.next_action,
-      last_outcome: deal.last_outcome,
-      buyer_reply: deal.buyer_reply ?? null,
-    };
-
-    // One pure decision, shared with the event rules: "no response" is a wait, not a reply, and
-    // the interaction is dated on the business calendar.
-    const { updates, meeting } = buildLaneGateDecision(
-      deal,
-      {
-        target,
-        channel: payload.channel ?? null,
-        reply_outcome: payload.reply_outcome ?? null,
-        reply_summary: payload.reply_summary ?? null,
-        buyer_reply: payload.buyer_reply ?? null,
-        next_action: payload.next_action ?? null,
-        sample_status: payload.sample_status ?? null,
-        followup_date: payload.followup_date ?? null,
-        contact_ids: payload.contact_ids,
-      },
-      { dateKey: todayStr }
-    );
-
-    try {
-      // Version-checked like the other write paths: two concurrent moves cannot silently
-      // overwrite one another.
-      await crm.updateDealIfUnchanged(deal.id, deal.updated_at, updates);
-    } catch (err) {
-      setGate(null);
-      const message = err instanceof Error ? err.message : 'This deal changed before the move was saved';
-      addToast(message, 'error');
-      await refresh();
-      return;
-    }
-
-    logActivity({
-      type: 'edit',
-      entity: 'deal',
-      entityId: deal.id,
-      label: `${lane.icon} ${lane.label}`,
-      description: `${deal.client} moved to the ${lane.shortLabel} lane`,
-      undoPayload: before,
-    });
-
-    // Interaction-type lane moves also create an interaction row so the Activity pulse stays true.
-    if (meeting) {
-      await addMeeting(meeting as any);
-    }
-    setGate(null);
-    setCelebrate({ dealId: deal.id, laneId: target });
+  const handleMoved = (laneId: DealWorkflowAction) => {
+    if (!moving) return;
+    setCelebrate({ dealId: moving.deal.id, laneId });
     setTimeout(() => setCelebrate(null), 900);
-    addToast(`Moved to ${lane.shortLabel}`);
-    await refresh();
   };
 
   const handleReviewFixConfirm = async (payload: ReviewFixPayload) => {
@@ -868,9 +808,9 @@ function DealsBoard() {
                       <StaggerItem key={d.id} className="flex flex-wrap items-stretch gap-1.5">
                         <div className="flex-1 min-w-[min(100%,12rem)]">{renderDealCard(d, { compact })}</div>
                         <button
-                          onClick={() => setPickerDeal(d)}
+                          onClick={() => setMoving({ deal: d })}
                           className="w-11 shrink-0 flex flex-col items-center justify-center gap-0.5 rounded-xl border border-clay-hairline bg-white dark:bg-clay-card text-clay-ink active:bg-clay-lavender/20"
-                          aria-label={`Move ${d.client} to another lane`}
+                          aria-label={`Move ${d.client}`}
                         >
                           <ArrowRight className="w-4 h-4" />
                           <span className="zams-mono text-[8px] uppercase tracking-[0.12px]">Move</span>
@@ -901,7 +841,7 @@ function DealsBoard() {
                       <span key={celebrate?.laneId === lane.id ? 'landed' : 'still'} className={clsx('-my-1 shrink-0 text-clay-ink', celebrate?.laneId === lane.id && 'lp-bump')}>
                         <LaneIcon lane={lane.id} className="h-5 w-5" />
                       </span>
-                      <h2 data-lane-title title={LANE_CRITERIA[lane.id]} className="min-w-0 flex-1 text-[13px] font-semibold text-clay-ink">{lane.shortLabel}</h2>
+                      <h2 data-lane-title className="min-w-0 flex-1 text-[13px] font-semibold text-clay-ink">{lane.shortLabel}</h2>
                       <span data-lane-stats title={`Weighted by stage probability: ${formatBaht(weightedLanes[lane.id])}`} className="shrink-0 whitespace-nowrap text-[11px] text-clay-muted">{dealsByAction[lane.id].length} · {formatBaht(laneValues[lane.id])}</span>
                     </div>
                     <StaggerList stagger={0.04} className="space-y-2 flex-1 pr-0.5">
@@ -1081,14 +1021,13 @@ function DealsBoard() {
 
       {activeDeal && <DealDetail deal={activeDeal} onClose={() => setSelectedDeal(null)} onSaved={refresh} />}
 
-      {gate && (
-        <LaneGateModal
-          deal={gate.deal}
-          targetLane={gate.target}
-          contacts={contacts}
-          companies={companies}
-          onCancel={() => setGate(null)}
-          onConfirm={handleGateConfirm}
+      {moving && (
+        <MoveDealModal
+          deal={moving.deal}
+          step={moving.step}
+          onClose={() => setMoving(null)}
+          onMoved={handleMoved}
+          onExit={kind => { setMoving(null); setExitModal({ deal: moving.deal, kind }); }}
         />
       )}
 
@@ -1098,23 +1037,6 @@ function DealsBoard() {
           reasons={reviewFix.reasons}
           onCancel={() => setReviewFix(null)}
           onConfirm={handleReviewFixConfirm}
-        />
-      )}
-
-      {pickerDeal && (
-        <LanePickerSheet
-          deal={pickerDeal}
-          currentLane={getWorkflowAction(pickerDeal)}
-          onPick={(target) => {
-            setPickerDeal(null);
-            setGate({ deal: pickerDeal, target });
-          }}
-          onExit={(kind) => {
-            const d = pickerDeal;
-            setPickerDeal(null);
-            setExitModal({ deal: d, kind });
-          }}
-          onClose={() => setPickerDeal(null)}
         />
       )}
 

@@ -168,6 +168,11 @@ export function buildInteractionWorkflowUpdate(
   return updates;
 }
 
+/** The deal's running log with one touch added, for a move the log form does not offer (a card dragged back). */
+export function withJournalEntry(existing: string | null, kind: InteractionEventKind, target: DealWorkflowAction, description: string) {
+  return appendOutcome(existing || '', timestampedEntry(journalEntryFor(kind, target, { kind, outcome: null, interactionDescription: description })));
+}
+
 function appendOutcome(existing: string, entry?: string) {
   if (!entry) return existing;
   return existing ? `${existing}\n---\n${entry}` : entry;

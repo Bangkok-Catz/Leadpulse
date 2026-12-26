@@ -8,8 +8,8 @@
 
 import clsx from 'clsx';
 import {
-  Bell, CalendarCheck, CalendarOff, CalendarPlus, ChefHat, CirclePause, CircleX, Crown, Ellipsis, Flame, Gift, Hourglass, Landmark,
-  Mail, MessageCircleReply, Package, PencilLine, Phone, PhoneMissed, ReceiptText, Send, SquareKanban, Star, Store, TrendingUp, Trophy,
+  ArrowRight, Bell, CalendarCheck, CalendarOff, CalendarPlus, ChefHat, CirclePause, CircleX, Crown, Ellipsis, Flame, Gift, Hourglass, Landmark,
+  Mail, MessageCircleReply, Package, PackageCheck, PencilLine, Phone, PhoneMissed, ReceiptText, Send, SquareKanban, Star, Store, TrendingUp, Trophy,
   UserRound, createLucideIcon, type LucideIcon,
 } from 'lucide-react';
 import type { DealWorkflowAction, MeetingType } from '@/types/crm';
@@ -47,9 +47,9 @@ const Shelf = createLucideIcon('shelf', [
 ]);
 
 const ART = {
-  person: UserRound, dm: Send, call: Phone, visit: Store, email: Mail, sample: Package, reply: MessageCircleReply,
+  person: UserRound, dm: Send, call: Phone, visit: Store, email: Mail, sample: Package, arrived: PackageCheck, reply: MessageCircleReply,
   butter: Butter, milk: Tin, both: Both, shelf: Shelf, sales: ReceiptText,
-  none: CalendarOff, pick: CalendarPlus, note: PencilLine, more: Ellipsis,
+  none: CalendarOff, pick: CalendarPlus, note: PencilLine, more: Ellipsis, move: ArrowRight,
   missed: PhoneMissed, bell: Bell, gift: Gift, wait: Hourglass, test: ChefHat,
   won: Trophy, lost: CircleX, park: CirclePause,
   week: CalendarCheck, board: SquareKanban, grow: TrendingUp, bank: Landmark,
