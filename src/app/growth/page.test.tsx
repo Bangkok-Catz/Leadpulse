@@ -138,7 +138,7 @@ describe('Growth page', () => {
     expect(screen.getByRole('link', { name: 'Open Big Idea Ventures site' }).getAttribute('href')).toBe('https://bigideaventures.com');
 
     expect(screen.getByRole('heading', { name: /Submitted · 1/ })).toBeTruthy();
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Due soon2', 'Waiting on them1', 'Later0', 'Funding5', 'Social', 'SEO']);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Due soon2', 'Waiting on them1', 'Later0', 'Funding5', 'Social', 'SEO', 'What works']);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Social' }));
     const channels = screen.getByRole('region', { name: 'Where buyers came from' });
@@ -302,5 +302,23 @@ describe('Growth page', () => {
       stage: 1, next_step: 'Nudge', next_date: '2026-11-17', waiting_since: '2026-11-08',
     }));
     expect(db.addGrowthUpdate).toHaveBeenCalledWith({ item_id: 'Big Idea Ventures', happened_on: '2026-11-08', note: 'Emailed about a food cohort' });
+  });
+
+  it('shows what works: who answers, by tries and by kind of buyer', async () => {
+    seed();
+    const touch = (id: string, company: string, date: string, over = {}) => ({ id, company_id: company, deal_id: null, date, type: 'dm', direction: 'outbound', outcome: null, description: '', summary: null, created_at: date, ...over });
+    crm.value = {
+      ...crm.value, deals: [], contacts: [], accountEvents: [],
+      companies: [{ id: 'oven', name: 'Little Oven', status: 'prospect', industry: 'Bakery', tags: [] }, { id: 'rye', name: 'Rice & Rye', status: 'prospect', industry: 'Restaurant', tags: [] }],
+      meetings: [touch('1', 'oven', '2026-09-01'), touch('2', 'oven', '2026-09-03'), touch('3', 'oven', '2026-09-04', { direction: 'inbound' }), touch('4', 'rye', '2026-09-01')],
+    };
+    render(<GrowthPage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'What works' }));
+    expect(await screen.findByText('2 leads you wrote to first')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Try again' }).getAttribute('href')).toBe('/deals?again=1');
+    const rows = () => screen.getAllByTestId('works-row').map(r => r.getAttribute('aria-label'));
+    expect(rows()).toEqual(['1 try: 0 interested, 0 no, 1 quiet', '2 tries: 1 interested, 0 no, 0 quiet']);
+    fireEvent.click(screen.getByRole('button', { name: 'By kind of buyer' }));
+    expect(rows()).toEqual(['Bakery and dessert: 1 interested, 0 no, 0 quiet', 'Restaurant and cafe: 0 interested, 0 no, 1 quiet']);
   });
 });
