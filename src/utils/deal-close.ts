@@ -6,6 +6,8 @@
 //   2. A sale signal (`account_events`) is recorded ONLY when a positive order value was given.
 //      A blank value stays unknown and records nothing; it is never coerced to 0 to satisfy a
 //      write path.
+//      Goods on consignment record nothing either: they are out until the shop reports what
+//      sold (utils/consignment.ts).
 //   3. The pre-close sales action is resolved EXPLICITLY — completed, replaced with a post-sale
 //      action, or kept on purpose — never silently carried forward and never silently dropped.
 //
@@ -33,6 +35,8 @@ export interface CloseIntent {
   close_date?: string | null;
   won_note?: string | null;
   value?: number | null;
+  /** goods left at the shop: won, but not sold until the shop reports it */
+  consignment?: boolean;
   lost_reason?: string | null;
   followup_date?: string | null;
   park_reason?: string | null;
@@ -112,7 +116,7 @@ export function closeJournalLines(deal: Deal, intent: CloseIntent, resolution: C
   const parts: string[] = [];
   if (intent.kind === 'won') {
     const note = intent.won_note?.trim() ? ` — ${intent.won_note.trim()}` : '';
-    parts.push(timestampedEntry(`🎉 Marked won${note}`));
+    parts.push(timestampedEntry(`🎉 Marked won${intent.consignment ? ' on consignment' : ''}${note}`));
   } else if (intent.kind === 'lost') {
     parts.push(timestampedEntry(`📉 Marked lost — ${intent.lost_reason || 'reason not recorded'}`));
   } else {
@@ -148,6 +152,13 @@ export function buildCloseUpdate(deal: Deal, intent: CloseIntent): CloseResoluti
     return { ...resolution, recordOrderAmount: null };
   }
 
+  const onConsignment = intent.kind === 'won' && Boolean(intent.consignment);
+  const out = onConsignment ? orderAmountForRecord(intent.value) : null;
+  const refuse = (error: string) => ({ updates: {}, actionNote: null, error, recordOrderAmount: null });
+  if (onConsignment && out === null) return refuse('Type what the goods are worth.');
+  // What sells later is recorded on the account, so without one it would be lost.
+  if (onConsignment && !deal.company_id) return refuse('Add an account to this deal first.');
+
   const patch: Partial<Deal> = {
     stage: STAGE_FOR_EXIT[intent.kind],
     workflow_action: ACTION_FOR_EXIT[intent.kind],
@@ -162,6 +173,7 @@ export function buildCloseUpdate(deal: Deal, intent: CloseIntent): CloseResoluti
     patch.close_date = intent.close_date || null;
     if (intent.won_note?.trim()) patch.won_note = intent.won_note.trim();
     if ('value' in intent && intent.value != null) patch.value = intent.value;
+    if (out !== null) patch.consignment_out = out;
   }
 
   if (intent.kind === 'lost') {
@@ -177,9 +189,6 @@ export function buildCloseUpdate(deal: Deal, intent: CloseIntent): CloseResoluti
     updates: { ...patch, ...resolution.updates },
     actionNote: resolution.actionNote,
     error: null,
-    recordOrderAmount: intent.kind === 'won' ? orderAmountForRecord(intent.value ?? null) : null,
+    recordOrderAmount: intent.kind === 'won' && !onConsignment ? orderAmountForRecord(intent.value ?? null) : null,
   };
 }
-
-/** Won is never presentable as collected money, whatever the stored value says. */
-export const WON_IS_NOT_CASH_COPY = 'Marked won records the outcome — not an order, delivery, or payment.';

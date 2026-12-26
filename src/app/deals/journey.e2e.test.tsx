@@ -309,7 +309,7 @@ describe('end-to-end journey on synthetic fixtures', () => {
 
     // 3 ── close it as won, resolving the action and leaving the value unknown.
     fireEvent.click(screen.getByRole('button', { name: /Won/i }));
-    await screen.findByText(/This deal's current action/i);
+    await screen.findByRole('form', { name: /^Won/ });
     fireEvent.click(screen.getByRole('button', { name: /^Mark won$/ }));
 
     await waitFor(() => expect(persist(store.state as any).stage).toBe('closed_won'));
@@ -355,11 +355,12 @@ describe('end-to-end journey on synthetic fixtures', () => {
     await screen.findByRole('button', { name: /Log touch/i });
 
     fireEvent.click(screen.getByRole('button', { name: /Won/i }));
-    await screen.findByText(/This deal's current action/i);
+    await screen.findByRole('form', { name: /^Won/ });
 
-    const orderValue = screen.getByPlaceholderText(/Leave blank if there is no order yet/i) as HTMLInputElement;
+    const orderValue = screen.getByLabelText('Order value in baht') as HTMLInputElement;
     expect(orderValue.value).toBe('');
-    expect(screen.getByText(/Pipeline estimate on the deal: ฿50,000/)).toBeTruthy();
+    // The estimate is one tap away, never filled in on its own.
+    expect(screen.getByRole('button', { name: "Use the deal's ฿50,000" })).toBeTruthy();
 
     fireEvent.change(orderValue, { target: { value: '42000' } });
     fireEvent.click(screen.getByRole('button', { name: /^Mark won$/ }));
@@ -368,6 +369,26 @@ describe('end-to-end journey on synthetic fixtures', () => {
     expect(store.state.closeDealCalls).toBe(1);
     expect(store.state.accountEvents[0]).toMatchObject({ company_id: 'company-1', amount: 42000 });
     expect(persist(store.state as any).value).toBe(42000);
+  });
+
+  it('leaves goods on consignment out instead of recording a sale', async () => {
+    store.state.deals = [freshDeal({ value: 50000 })];
+    render(
+      <CrmProvider>
+        <Harness />
+      </CrmProvider>
+    );
+    await screen.findByRole('button', { name: /Log touch/i });
+
+    fireEvent.click(screen.getByRole('button', { name: /Won/i }));
+    await screen.findByRole('form', { name: /^Won/ });
+    fireEvent.click(screen.getByRole('button', { name: "Use the deal's ฿50,000" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Consignment' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Mark won$/ }));
+
+    await waitFor(() => expect(persist(store.state as any).stage).toBe('closed_won'));
+    expect(persist(store.state as any)).toMatchObject({ value: 50000, consignment_out: 50000 });
+    expect(store.state.accountEvents).toHaveLength(0);
   });
 
   it('does not turn a pipeline estimate into an order when the field is left alone', async () => {
@@ -380,7 +401,7 @@ describe('end-to-end journey on synthetic fixtures', () => {
     await screen.findByRole('button', { name: /Log touch/i });
 
     fireEvent.click(screen.getByRole('button', { name: /Won/i }));
-    await screen.findByText(/This deal's current action/i);
+    await screen.findByRole('form', { name: /^Won/ });
     fireEvent.click(screen.getByRole('button', { name: /^Mark won$/ }));
 
     await waitFor(() => expect(persist(store.state as any).stage).toBe('closed_won'));
@@ -398,8 +419,8 @@ describe('end-to-end journey on synthetic fixtures', () => {
     await screen.findByRole('button', { name: /Log touch/i });
 
     fireEvent.click(screen.getByRole('button', { name: /Won/i }));
-    await screen.findByText(/This deal's current action/i);
-    fireEvent.click(screen.getByRole('radio', { name: /Keep it as it is/i }));
+    await screen.findByRole('form', { name: /^Won/ });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Done: Send the intro email/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Mark won$/ }));
 
     await waitFor(() => expect(persist(store.state as any).stage).toBe('closed_won'));

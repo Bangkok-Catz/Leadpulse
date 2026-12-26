@@ -29,8 +29,13 @@ describe('goalProgress', () => {
 
   it('counts deals won in the month, by close date or the logged move to won', () => {
     expect(goalProgress({ deals, timelines, today: '2026-10-03', goal: 100000 })).toEqual({
-      won: 50000, wonDeals: 2, undatedWon: 1, openPipeline: 60000, gap: 50000, coverage: 1.2,
+      won: 50000, wonDeals: 2, wonOut: 0, undatedWon: 1, openPipeline: 60000, gap: 50000, coverage: 1.2,
     });
+  });
+
+  it('says how much of the month is still out on consignment', () => {
+    const mixed = [won('sold', 2300, { close_date: '2026-10-02' }), won('out', 5000, { close_date: '2026-10-05', consignment_out: 3000 }), won('before', 2500, { close_date: '2026-09-15', consignment_out: 2500 })];
+    expect(goalProgress({ deals: mixed, timelines: new Map(), today: '2026-10-09', goal: null })).toMatchObject({ won: 7300, wonOut: 3000 });
   });
 
   it('has no gap or coverage without a goal, and no coverage once the goal is met', () => {

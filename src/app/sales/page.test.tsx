@@ -19,6 +19,8 @@ const db = vi.hoisted(() => ({
   preview: [] as unknown[],
   importInvoices: vi.fn(async () => ({ added: 2, already_in: 1, new_customers: 1 })),
 }));
+const reportConsignment = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ order_id: 'deal_d1_sold_x', sold: 2000, returned: 0 })));
+vi.mock('@/lib/crm', () => ({ reportConsignment }));
 vi.mock('@/lib/sales', () => ({
   getSalesByMonth: async () => db.months,
   getLatestInvoiceDate: async () => db.latest,
@@ -39,7 +41,7 @@ afterEach(() => { cleanup(); db.latest = '2026-08-22'; db.months = MONTHS; db.im
 
 const company = (id: string, name: string): Company => ({ id, name, status: 'active_customer', tags: [], logo_url: null } as unknown as Company);
 const refresh = vi.fn(async () => {});
-crm.value = { companies: [company('c-hl', 'Healthy Lux'), company('c-mia', 'Mia Restaurant')], refresh };
+crm.value = { companies: [company('c-hl', 'Healthy Lux'), company('c-mia', 'Mia Restaurant')], deals: [], refresh, logActivity: vi.fn(() => 'a1'), undoActivity: vi.fn(async () => true) };
 
 const REPORT = [
   'ลำดับที่,เลขที่เอกสาร,วัน/เดือน/ปี,ชื่อลูกค้า,สกุลเงินในเอกสาร,อัตราแลกเปลี่ยน,ยอดรวมสุทธิ',
@@ -64,6 +66,25 @@ describe('Sales page', () => {
     expect(screen.getByText(/next · 24 Oct/)).toBeTruthy();
     expect(screen.getByText('OHTL')).toBeTruthy();
     expect(screen.queryByText('Once')).toBeNull();
+  });
+
+  it('lists what is out on consignment, and records what sold', async () => {
+    const out = { id: 'd1', company_id: 'c-mia', client: 'Mia Restaurant', product: 'Butter', stage: 'closed_won', value: 5000, consignment_out: 5000, close_date: '2026-10-05', updated_at: 'v1' };
+    crm.value = { ...crm.value, deals: [out, { ...out, id: 'd2', consignment_out: null }] };
+    render(<SalesPage />);
+    const list = await screen.findByRole('region', { name: 'Out on consignment' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByText('Butter · since 5 Oct')).toBeTruthy();
+    expect(within(screen.getByTestId('sales-board')).getByText('฿5,000')).toBeTruthy();
+
+    fireEvent.click(within(list).getByRole('button', { name: 'What sold at Mia Restaurant?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert').textContent).toBe('Type how much sold.');
+    fireEvent.change(screen.getByLabelText('How much sold, in baht'), { target: { value: '2,000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(toast.addToast).toHaveBeenCalledWith('Mia Restaurant: ฿2,000 sold', 'success', expect.objectContaining({ label: 'Undo' })));
+    expect(reportConsignment).toHaveBeenCalledWith(out, { sold: 2000, returned: 0, updates: { consignment_out: 3000 } }, expect.stringMatching(/^\d{4}-\d\d-\d\d$/));
+    crm.value = { ...crm.value, deals: [] };
   });
 
   it('leads with the month against a usual month, the best month and how regulars stand', async () => {

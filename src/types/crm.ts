@@ -169,6 +169,8 @@ export interface Deal {
   // Revenue reporting fields (2026-08-28)
   currency?: string | null;
   close_date?: string | null;
+  /** baht still at the shop on consignment (utils/consignment.ts); null = not consignment, 0 = all reported */
+  consignment_out?: number | null;
   stage_probability?: number | null;
 
   // ─── Sales Controls (2026-09-03) ───

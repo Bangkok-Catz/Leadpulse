@@ -4,13 +4,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { Crown, FileUp, Loader2, Trophy } from 'lucide-react';
+import type { Deal } from '@/types/crm';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import { CelebrateProvider, useCelebrate } from '@/components/game/Celebrate';
 import CompanyLogo from '@/components/CompanyLogo';
+import ConsignmentSold from '@/components/ConsignmentSold';
+import Drawing from '@/components/art/Drawing';
 import SalesImport from '@/components/SalesImport';
 import { PageTransition } from '@/components/motion';
 import * as sales from '@/lib/sales';
+import { outOnConsignment, outTotal, stillOut } from '@/utils/consignment';
 import { formatBaht } from '@/utils/format';
 import { businessDaysBetween } from '@/utils/business-time';
 import { useBusinessDateKey } from '@/utils/useBusinessDateKey';
@@ -56,7 +60,7 @@ export default function SalesPage() {
 
 function Sales() {
   const today = useBusinessDateKey();
-  const { companies } = useCrm();
+  const { companies, deals } = useCrm();
   const { addToast } = useToast();
   const { fire } = useCelebrate();
   const board = useRef<HTMLDivElement | null>(null);
@@ -66,6 +70,8 @@ function Sales() {
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [showAllQuiet, setShowAllQuiet] = useState(false);
+  /** the deal whose shop is reporting what sold */
+  const [reportingId, setReportingId] = useState<string | null>(null);
 
   const keys = useMemo(() => monthKeys(today), [today]);
   // Bumped after an import to load the page again.
@@ -92,6 +98,9 @@ function Sales() {
   const stale = data?.latestInvoice ? businessDaysBetween(data.latestInvoice, today) > STALE_AFTER_DAYS : Boolean(data);
   const pace = useMemo(() => monthPace(data?.months ?? [], keys[keys.length - 1], usual), [data, keys, usual]);
   const best = useMemo(() => bestMonth((data?.months ?? []).filter(m => keys.includes(m.month))), [data, keys]);
+  const out = useMemo(() => outOnConsignment(deals), [deals]);
+  const reporting = out.find(deal => deal.id === reportingId);
+  const dealName = (deal: Deal) => (deal.company_id ? companyById.get(deal.company_id)?.name : undefined) ?? deal.client;
   const standing = useMemo(() => regularsLine(regulars), [regulars]);
 
   // After an import: say what it added, drop coins on the scoreboard, gold if it passed a usual month.
@@ -204,6 +213,12 @@ function Sales() {
                   </p>
                 </>
               )}
+              {out.length > 0 && (
+                <a href="#consignment" className="mt-2 inline-flex items-center gap-1.5 text-xs text-clay-muted">
+                  <Drawing name="shelf" bold className="h-5 w-5 text-clay-ink" />
+                  <span><span className="font-semibold text-clay-ink">{formatBaht(outTotal(out))}</span> out on consignment</span>
+                </a>
+              )}
             </div>
             <div className="md:border-l md:border-clay-hairline md:pl-4">
               <p className="text-xs font-medium text-clay-muted">Regulars</p>
@@ -247,6 +262,32 @@ function Sales() {
             </div>
             {best && <p className="mt-2 text-xs text-clay-muted"><span className="font-medium text-clay-ink">Best month:</span> {monthLabel(best.month)} {formatBaht(best.amount)}</p>}
           </div>
+
+          {out.length > 0 && (
+            <section aria-label="Out on consignment" className="mb-7">
+              <h2 id="consignment" className="mb-1.5 flex scroll-mt-4 items-baseline justify-between text-sm font-semibold text-clay-ink">
+                Out on consignment <span>{formatBaht(outTotal(out))}</span>
+              </h2>
+              <ul>
+                {out.map(deal => (
+                  <li key={deal.id} className="flex items-center gap-2.5 border-t border-clay-hairline px-1 py-2 text-sm">
+                    <CompanyLogo src={companyById.get(deal.company_id ?? '')?.logo_url} name={dealName(deal)} id={deal.company_id ?? deal.id} size={28} />
+                    <Link href={`/deals?deal=${deal.id}`} className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-clay-ink">{dealName(deal)}</span>
+                      <span className="block truncate text-xs text-clay-muted">{deal.product}{deal.close_date ? ` · since ${shortDate(deal.close_date)}` : ''}</span>
+                    </Link>
+                    <span className="font-medium text-clay-ink">{formatBaht(stillOut(deal))}</span>
+                    <button type="button" aria-label={`What sold at ${dealName(deal)}?`} onClick={() => setReportingId(deal.id)} className="min-h-11 shrink-0 rounded-xl bg-clay-ink px-4 text-sm font-semibold text-clay-canvas motion-press sm:min-h-9">
+                      Sold
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {reporting && (
+            <ConsignmentSold deal={reporting} name={dealName(reporting)} onClose={() => setReportingId(null)} onSaved={() => setLoadCount((n) => n + 1)} />
+          )}
 
           <h2 id="regulars" className="mb-1 scroll-mt-4 text-sm font-semibold text-clay-ink">Regulars</h2>
           <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] sm:grid-cols-[minmax(0,1.6fr)_0.8fr_0.8fr_0.7fr_1fr] gap-3 px-1 pb-1.5 text-xs text-clay-muted">
