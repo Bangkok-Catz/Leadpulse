@@ -147,6 +147,13 @@ describe('buildDraft', () => {
     expect(first('thai')).not.toMatch(/ไม่มีนมวัว/);
   });
 
+  it('greets by name, not by title', () => {
+    const hello = (contactName: string, language: 'english' | 'thai') => buildDraft({ ...base, kind: 'first_approach', language, contactName }).body.split(/ (?:Pat|ผมแพท)/)[0];
+    expect(hello('Khun May', 'english')).toBe('Hi May,');
+    expect(hello('Khun May', 'thai')).toBe('สวัสดีครับคุณ May');
+    expect(hello('คุณแจ็ค', 'thai')).toBe('สวัสดีครับคุณแจ็ค');
+  });
+
   it('asks for the first order with a size and two days, not for permission to quote', () => {
     const order = (over: object = {}) => buildDraft({ ...base, kind: 'first_order_quote', contactName: 'Nok', application: 'brownies', ...over }).body;
     expect(order()).toBe('Hi Nok, glad the test with brownies came out well. Shall we start with [amount] for your next round? I can deliver [day] or [another day]. Which is easier?');

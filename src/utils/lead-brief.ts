@@ -15,7 +15,7 @@ import { fitPhrase, type CompanyFit, type EvidenceRow } from './account-profile.
 import { isCompanyRoute } from './contact-identity.ts';
 import { ownChannel } from './contact-channels.ts';
 import { dayLabel, type EnrichmentProposal } from './proposals.ts';
-import { DECIDER, TOUCH_LIMIT, bestRoute, isOpenLead, nextDue, notNowDate, touchLabel, triesSoFar, type Route } from './prospecting.ts';
+import { DECIDER, TOUCH_LIMIT, bestRoute, firstName, isOpenLead, nextDue, notNowDate, touchLabel, triesSoFar, type Route } from './prospecting.ts';
 import { noteFacts } from './sweep.ts';
 
 export type LadderStep = 'named' | 'sourced' | 'channel' | 'replied';
@@ -69,11 +69,6 @@ const own = (c: Contact): string | null => ownChannel(c)?.label ?? null;
 
 const sameText = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
-
-export const firstName = (name: string | null | undefined): string => {
-  const n = (name ?? '').trim().replace(/^(khun|คุณ|mr\.?|ms\.?|mrs\.?|dr\.?)\s+/i, '');
-  return n.split(/\s+/)[0] || n;
-};
 
 /** The account's decision maker: the one Pat tagged, else a person whose title says they decide.
  *  With several, the one furthest up the ladder. Company routes are never people. */

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Company, Contact, Deal, Meeting } from '@/types/crm';
 import type { CompanyFit, EvidenceRow } from './account-profile';
 import type { EnrichmentProposal } from './proposals';
-import { buildLeadBrief, draftRecipient, findDecider, firstName } from './lead-brief';
+import { buildLeadBrief, draftRecipient, findDecider } from './lead-brief';
+import { firstName } from './prospecting';
 
 const today = '2026-11-16'; // a Monday
 const company = (over: Partial<Company> = {}) => ({ id: 'a', name: 'Alpha Bakery', status: 'prospect', address: null, website: null, notes: null, ...over } as unknown as Company);
@@ -126,6 +127,9 @@ describe('draftRecipient', () => {
     expect(draftRecipient(deal(), company(), [may, ben])?.id).toBe('m');
     expect(draftRecipient(deal({ contact_ids: ['shop'] }), company(), [shop()])).toBeNull();
     expect(draftRecipient(deal(), undefined, [may])).toBeNull();
+    // A founder in Thai decides too.
+    const thai = person('t', { name: 'คุณแจ็ค', job_title: 'ผู้ก่อตั้ง Alpha' });
+    expect(draftRecipient(deal(), company(), [thai])).toBe(thai);
   });
 });
 
@@ -134,6 +138,14 @@ describe('firstName', () => {
     expect(firstName('Khun May Wong')).toBe('May');
     expect(firstName('Mr. Melvin Neo')).toBe('Melvin');
     expect(firstName('Ratnasingam')).toBe('Ratnasingam');
-    expect(firstName(null)).toBe('');
+    expect(firstName('คุณแจ็ค')).toBe('แจ็ค');
+    expect(firstName('คุณ เมย์')).toBe('เมย์');
+    expect(firstName(null)).toBeNull();
+  });
+
+  it('leaves a name that only begins like a title', () => {
+    expect(firstName('Khunakorn S.')).toBe('Khunakorn');
+    expect(firstName('คุณากร')).toBe('คุณากร');
+    expect(firstName('Msgana')).toBe('Msgana');
   });
 });
