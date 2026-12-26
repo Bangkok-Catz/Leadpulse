@@ -11,11 +11,6 @@ export function dueStateFor(deal: Deal, todayStr: string): 'overdue' | 'today' |
   return null;
 }
 
-export function compactDate(date?: string | null) {
-  if (!date) return null;
-  return new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
-}
-
 export function whyNow(deal: Deal, due: 'overdue' | 'today' | null): string | null {
   if (!due) return null;
   if (dealNeedsReview(deal)) {
