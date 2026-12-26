@@ -15,7 +15,7 @@ import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
 import DayTile, { DayFace, Tile, shortDate } from '@/components/art/Tile';
-import WhoView, { Chip, CloseButton, WhoAvatar, field, focusRing } from '@/components/log/WhoView';
+import WhoView, { Chip, CloseButton, WhoAvatar, field, focusRing, FormBody } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
 import { ACQUISITION_SOURCE_OPTIONS, normalizeAcquisition } from '@/utils/acquisition-source';
 import { localDateKey } from '@/utils/deal-board';
@@ -208,7 +208,7 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
         <CloseButton onClick={onClose} disabled={saving} />
       </div>
 
-      <fieldset disabled={saving} className="min-h-0 min-w-0 flex-1 space-y-3.5 overflow-y-auto px-4 pb-1 pt-3 disabled:opacity-70">
+      <FormBody disabled={saving}>
         {alreadyOpen && (
           <div role="status" className="flex items-center justify-between gap-3 rounded-xl bg-clay-ochre/10 py-1 pl-3.5 pr-1 text-sm">
             <span className="min-w-0 truncate">Already open: {alreadyOpen.product}</span>
@@ -296,7 +296,7 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
             )}
           </div>
         )}
-      </fieldset>
+      </FormBody>
 
       <div className="space-y-2 px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-2.5">
         {error && <p role="alert" className="text-sm text-clay-error">{error}</p>}

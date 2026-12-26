@@ -14,8 +14,9 @@ import { undoTouch, type AfterLog, type SavedTouch } from '@/lib/undo-touch';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
-import DayTile, { DayFace, Tile, shortDate } from '@/components/art/Tile';
-import WhoView, { Chip, CloseButton, WhoAvatar, field, focusRing } from '@/components/log/WhoView';
+import { Tile, shortDate } from '@/components/art/Tile';
+import NextDates from '@/components/log/NextDates';
+import WhoView, { Chip, CloseButton, WhoAvatar, field, focusRing, FormBody } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
 import { SAMPLE_STATUS_OPTIONS, WORKFLOW_BY_ID, addDaysToDateKey, getWorkflowAction } from '@/utils/deal-workflow';
 import type { ScheduleIntent } from '@/utils/deal-schedule';
@@ -55,9 +56,6 @@ const TILES: { kind: Exclude<TouchKind, 'note'>; word: string; art: DrawingName 
   { kind: 'sample', word: 'Sample', art: 'sample' },
   { kind: 'reply', word: 'Reply', art: 'reply' },
 ];
-
-const sameIntent = (a: ScheduleIntent, b: ScheduleIntent) =>
-  a.mode === b.mode && (a.mode !== 'replace' || b.mode !== 'replace' || a.date === b.date);
 
 export default function LogInteractionModal({ isOpen, onClose, ...form }: LogInteractionModalProps) {
   const [saving, setSaving] = useState(false);
@@ -117,8 +115,6 @@ function LogForm({
   /** null until Pat picks a date: the form's own suggestion follows what happened */
   const [chosenNext, setChosenNext] = useState<ScheduleIntent | null>(null);
   const [picking, setPicking] = useState(false);
-  /** the control just tapped, whose line draws itself in */
-
   const [error, setError] = useState<string | null>(null);
   /** the touch is saved, its deal change is not: only that part is tried again */
   const [pending, setPending] = useState<{ dealId: string; expectedUpdatedAt: string; built: BuiltTouch; saved: SavedTouch; label: string } | null>(null);
@@ -271,8 +267,6 @@ function LogForm({
   );
   const dated = deal && !isClosedDeal(deal);
   const pages = dated ? datePages(deal, kind, lane, today) : [];
-  const ownDate = next.mode === 'replace' && !pages.some(page => sameIntent(page.intent, next)) ? next.date : null;
-  const noDate = next.mode === 'clear' || (next.mode === 'preserve' && !deal?.followup_date);
 
   return (
     <form
@@ -296,7 +290,7 @@ function LogForm({
         <CloseButton onClick={onClose} disabled={saving} />
       </div>
 
-      <fieldset disabled={saving || Boolean(pending)} className="min-h-0 min-w-0 flex-1 space-y-3.5 overflow-y-auto px-4 pb-1 pt-3 disabled:opacity-70">
+      <FormBody disabled={saving || Boolean(pending)}>
         {openDeals.length > 1 && (
           <div role="group" aria-label="Which deal" className="flex flex-wrap gap-1.5">
             {openDeals.map(item => (
@@ -395,42 +389,19 @@ function LogForm({
         )}
 
         {dated && (
-          <div role="group" aria-label="Next follow-up">
-            <div className="grid grid-cols-4 gap-2">
-              {pages.map(page => (
-                <DayTile
-                  key={page.date}
-                  date={page.date}
-                  today={today}
-                  on={!picking && sameIntent(page.intent, next)}
-                  label={page.intent.mode === 'preserve' ? `Keep ${shortDate(page.date)}` : undefined}
-                  onClick={() => chooseDate(page.intent)}
-                />
-              ))}
-              <Tile small on={picking || Boolean(ownDate)} label={ownDate ? `Pick a date, now ${shortDate(ownDate)}` : 'Pick a date'} onClick={() => { setPicking(true); setError(null); }}>
-                {ownDate ? <DayFace date={ownDate} /> : <><Drawing name="pick" className="h-5 w-5" />Pick</>}
-              </Tile>
-              {!needsDate && (
-                <Tile small on={!picking && noDate} label="No follow-up date" onClick={() => chooseDate({ mode: deal.followup_date ? 'clear' : 'preserve' })}>
-                  <Drawing name="none" className="h-5 w-5" />
-                  None
-                </Tile>
-              )}
-            </div>
-            {picking && (
-              <input
-                type="date"
-                autoFocus
-                aria-label="Next follow-up date"
-                value={ownDate ?? ''}
-                min={today}
-                onChange={event => { setChosenNext(event.target.value ? { mode: 'replace', date: event.target.value } : null); setError(null); }}
-                className={clsx(field, 'mt-2 h-11')}
-              />
-            )}
-          </div>
+          <NextDates
+            pages={pages}
+            next={next}
+            today={today}
+            saved={deal.followup_date || null}
+            optional={!needsDate}
+            picking={picking}
+            onPicking={() => { setPicking(true); setError(null); }}
+            onChoose={chooseDate}
+            onDate={picked => { setChosenNext(picked ? { mode: 'replace', date: picked } : null); setError(null); }}
+          />
         )}
-      </fieldset>
+      </FormBody>
 
       <div className="space-y-2 px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-2.5">
         {error && <p role="alert" className="text-sm text-clay-error">{error}</p>}

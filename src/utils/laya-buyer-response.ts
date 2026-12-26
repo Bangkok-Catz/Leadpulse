@@ -155,7 +155,7 @@ export function buildLayaProspectFitInput(account: {
 // last_outcome is an append-only activity log ("\n---\n"-separated, oldest first):
 // timestamps, workflow/system lines, internal notes and, sometimes, a logged client
 // reply. Only the reply entries are buyer evidence, written in exactly two forms:
-//   💬 Client replied — <sentiment>: <summary>          (lane-gate.ts, deal-board.ts)
+//   💬 Client replied — <sentiment>: <summary>          (entries from before Dec 2026, deal-board.ts)
 //   💬 Customer reply (<sentiment>): <description>      (interaction-workflow.ts)
 // optionally prefixed with "[<timestamp>] ".
 const LOG_ENTRY_SEPARATOR = /\n---\n/;

@@ -10,7 +10,7 @@ import clsx from 'clsx';
 import type { Deal } from '@/types/crm';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
 import DayTile, { DayFace, Tile, shortDate } from '@/components/art/Tile';
-import { Chip, CloseButton, field, focusRing } from '@/components/log/WhoView';
+import { Chip, CloseButton, field, focusRing, FormBody } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
 import { readBaht } from '@/utils/baht';
 import { businessDateKey } from '@/utils/business-time';
@@ -145,7 +145,7 @@ export default function ExitDealModal({ deal, kind, onCancel, onConfirm }: ExitD
           <CloseButton onClick={onCancel} disabled={saving} />
         </div>
 
-        <fieldset disabled={saving} className="min-h-0 min-w-0 flex-1 space-y-3.5 overflow-y-auto px-4 pb-1 pt-3 disabled:opacity-70">
+        <FormBody disabled={saving}>
           {kind === 'won' && (
             <>
               <div className="flex gap-2">
@@ -236,7 +236,7 @@ export default function ExitDealModal({ deal, kind, onCancel, onConfirm }: ExitD
               <input type="text" aria-label="Why" placeholder="Why, like budget freeze until March" value={parkWhy} onChange={event => { setParkWhy(event.target.value); setError(null); }} className={clsx(field, 'h-12')} />
             </>
           )}
-        </fieldset>
+        </FormBody>
 
         <div className="space-y-2 px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3.5">
           {error && <p role="alert" className="text-sm text-clay-error">{error}</p>}

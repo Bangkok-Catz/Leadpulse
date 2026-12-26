@@ -25,7 +25,7 @@ export const WORKFLOW_LANES: WorkflowLane[] = [
     icon: '✅',
     label: 'Log outreach',
     shortLabel: 'Outreach',
-    description: 'Send the next call, email, or message.',
+    description: 'Write or call them for the first time.',
     className: 'border-clay-pink/30 bg-clay-pink/5',
   },
   {
@@ -33,7 +33,7 @@ export const WORKFLOW_LANES: WorkflowLane[] = [
     icon: '💬',
     label: 'Waiting on reply',
     shortLabel: 'Waiting on reply',
-    description: 'Outreach logged — waiting for the client to respond.',
+    description: 'You wrote or called. Now it is their turn.',
     className: 'border-clay-mint/40 bg-clay-mint/10',
   },
   {
@@ -41,7 +41,7 @@ export const WORKFLOW_LANES: WorkflowLane[] = [
     icon: '📦',
     label: 'Track sample delivery',
     shortLabel: 'Sample',
-    description: 'Address and send intent confirmed; track delivery.',
+    description: 'A sample is on its way to them, or has arrived.',
     className: 'border-clay-ochre/30 bg-clay-ochre/5',
   },
   {
@@ -49,7 +49,7 @@ export const WORKFLOW_LANES: WorkflowLane[] = [
     icon: '🧪',
     label: 'Set testing date',
     shortLabel: 'Testing',
-    description: 'Sample delivered — book the client kitchen test.',
+    description: 'They have the sample and are trying it.',
     className: 'border-clay-lavender/40 bg-clay-lavender/10',
   },
   {
@@ -57,7 +57,7 @@ export const WORKFLOW_LANES: WorkflowLane[] = [
     icon: '📅',
     label: 'Follow-up',
     shortLabel: 'Follow-up',
-    description: 'Feedback due or logged — schedule the next touch.',
+    description: 'Get back to them on a day you pick.',
     className: 'border-clay-hairline bg-clay-surface',
   },
 ];

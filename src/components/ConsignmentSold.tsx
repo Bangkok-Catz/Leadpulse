@@ -12,7 +12,7 @@ import * as crm from '@/lib/crm';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import Drawing from '@/components/art/Drawing';
-import { Chip, CloseButton, field, focusRing } from '@/components/log/WhoView';
+import { Chip, CloseButton, field, focusRing, FormBody } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
 import { businessDateKey } from '@/utils/business-time';
 import { CONSIGNMENT_SOLD_LABEL, buildReport, stillOut } from '@/utils/consignment';
@@ -90,7 +90,7 @@ export default function ConsignmentSold({ deal, name, onClose, onSaved }: {
           </h2>
           <CloseButton onClick={onClose} disabled={saving} />
         </div>
-        <fieldset disabled={saving} className="min-h-0 min-w-0 flex-1 space-y-3.5 overflow-y-auto px-4 pb-1 pt-3 disabled:opacity-70">
+        <FormBody disabled={saving}>
           <div className="flex gap-2">
             <input
               type="text"
@@ -119,7 +119,7 @@ export default function ConsignmentSold({ deal, name, onClose, onSaved }: {
             <span className="w-14 shrink-0">Sold on</span>
             <input type="date" max={today} value={date} onChange={event => { setDate(event.target.value); setError(null); }} className={clsx(field, 'h-11 text-clay-ink')} />
           </label>
-        </fieldset>
+        </FormBody>
         <div className="space-y-2 px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3.5">
           {error && <p role="alert" className="text-sm text-clay-error">{error}</p>}
           <button type="submit" disabled={saving} className={clsx('inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-clay-ink text-[15px] font-semibold text-clay-canvas hover:opacity-90 disabled:opacity-60', focusRing)}>

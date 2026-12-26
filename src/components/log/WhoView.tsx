@@ -116,6 +116,16 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
   );
 }
 
+/** The part of a form that scrolls when it is taller than the screen. The scroller is a box of its
+    own: a fieldset that scrolls lets its rows slide under the button below it. */
+export function FormBody({ disabled, children }: { disabled: boolean; children: ReactNode }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <fieldset disabled={disabled} className="min-w-0 space-y-3.5 px-4 pb-1 pt-3 disabled:opacity-70">{children}</fieldset>
+    </div>
+  );
+}
+
 /** Who the form is about: the account's logo, or the person when there is no account. */
 export function WhoAvatar({ company, name }: { company?: Company; name: string }) {
   return company
