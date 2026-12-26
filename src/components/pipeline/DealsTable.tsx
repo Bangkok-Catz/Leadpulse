@@ -24,7 +24,7 @@ function StageCell({ deal }: { deal: Deal }) {
   }
   const lane = WORKFLOW_BY_ID[getWorkflowAction(deal)];
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-clay-body whitespace-nowrap"><LaneIcon lane={lane.id} className="h-3.5 w-3.5 text-clay-muted" />{lane.shortLabel}</span>
+    <span className="inline-flex items-center gap-1.5 text-xs text-clay-body whitespace-nowrap"><LaneIcon lane={lane.id} className="h-5 w-5 text-clay-ink" />{lane.shortLabel}</span>
   );
 }
 

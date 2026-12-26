@@ -123,7 +123,7 @@ describe('Accounts page', () => {
     expect(screen.getByText('2 to review')).toBeTruthy();
   });
 
-  it('shows what each account makes, its next follow-up or last touch, and its status', () => {
+  it('shows what each account makes, its next follow-up or last touch, and a status only when it is not a prospect', () => {
     setCrm();
     crm.value.companies = [
       company('c1', 'Sunshine Market', { industry: 'Supermarket', what_they_make: 'Croissants' }),
@@ -138,7 +138,7 @@ describe('Accounts page', () => {
     expect(screen.getAllByText('Follow up Tue').length).toBeGreaterThan(0);
     expect(screen.getByText('Last touch 12d ago')).toBeTruthy();
     expect(screen.getByText('Customer')).toBeTruthy();
-    expect(screen.getByText('Prospect')).toBeTruthy();
+    expect(screen.queryByText('Prospect')).toBeNull();
   });
 
   it('keeps tags off the row', () => {

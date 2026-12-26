@@ -3,7 +3,7 @@
 // (ours, theirs, internal notes), every lane move the activity log shows, and the
 // deal's creation. The buyer's saved exact words ride on their newest reply.
 
-import type { Deal, Meeting } from '@/types/crm';
+import type { Deal, DealWorkflowAction, Meeting, MeetingType } from '@/types/crm';
 import { WORKFLOW_BY_ID } from './deal-workflow';
 import type { LaneTimeline } from './lane-time';
 
@@ -12,6 +12,10 @@ export type TimelineKind = 'theirs' | 'ours' | 'note' | 'lane' | 'created';
 export interface TimelineEntry {
   id: string;
   kind: TimelineKind;
+  /** how our own touch went out, for its drawing */
+  touch?: MeetingType;
+  /** the lane it moved to */
+  lane?: DealWorkflowAction;
   /** epoch ms, for ordering */
   at: number;
   /** YYYY-MM-DD shown to the reader */
@@ -22,9 +26,11 @@ export interface TimelineEntry {
   quote: string | null;
 }
 
-const CHANNEL: Record<string, string> = {
-  call: 'Call', email: 'Email', dm: 'DM', meeting: 'Meeting', sample_sent: 'Sample sent', note: 'Note', nudge: 'Nudge', reward: 'Reward',
+/** What Pat did, as the one-tap buttons word it. */
+const DID: Record<MeetingType, string> = {
+  call: 'Called', email: 'Emailed', dm: 'Messaged', meeting: 'Visited', sample_sent: 'Sample sent', note: 'Note', nudge: 'Nudged', reward: 'Reward',
 };
+const BY: Partial<Record<MeetingType, string>> = { call: 'by phone', email: 'by email', meeting: 'in person' };
 
 const dateKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
@@ -40,14 +46,17 @@ export function buildDealTimeline(
     const at = Date.parse(m.date);
     if (!Number.isFinite(at)) continue;
     const kind: TimelineKind = m.direction === 'internal' || m.type === 'note' ? 'note' : m.direction === 'inbound' ? 'theirs' : 'ours';
-    const channel = CHANNEL[m.type] ?? m.type;
+    const title = kind === 'theirs' ? ['They replied', BY[m.type]].filter(Boolean).join(' ') : kind === 'ours' ? DID[m.type] ?? m.type : 'Note';
+    // One-tap logs carry their own title as the description: not worth saying twice.
+    const detail = [m.description, m.summary].map(text => text?.trim()).filter(text => text && text !== title && text !== 'Client reply').join(' — ');
     entries.push({
       id: `m-${m.id}`,
       kind,
+      touch: m.type,
       at,
       date: m.date.slice(0, 10),
-      title: kind === 'theirs' ? `They replied · ${channel}` : kind === 'ours' ? `You reached out · ${channel}` : 'Note',
-      detail: [m.description, m.summary].filter(Boolean).join(' — ') || null,
+      title,
+      detail: detail || null,
       quote: null,
     });
   }
@@ -58,6 +67,7 @@ export function buildDealTimeline(
     entries.push({
       id: `l-${stay.from}`,
       kind: 'lane',
+      lane: stay.lane,
       at: stay.from,
       date: dateKey(stay.from),
       title: `Moved to ${WORKFLOW_BY_ID[stay.lane]?.shortLabel ?? stay.lane}`,

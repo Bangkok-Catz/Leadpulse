@@ -35,10 +35,20 @@ describe('buildDealTimeline', () => {
   });
 
   it('words each entry for a reader', () => {
-    expect(entries[0].title).toBe('They replied · DM');
-    expect(entries[2].title).toBe('You reached out · Call');
+    expect(entries[0].title).toBe('They replied');
+    expect(entries[2].title).toBe('Called');
     expect(entries[3]).toMatchObject({ title: 'Moved to Sample', detail: 'from Waiting on reply' });
     expect(entries[5].detail).toBe('Intro email');
+  });
+
+  it('says what a drawing needs: how the touch went out, or the lane it moved to', () => {
+    expect(entries.map(e => e.touch ?? e.lane ?? null)).toEqual(['dm', 'note', 'call', 'sample', 'dm', 'email', null]);
+  });
+
+  it('leaves out a detail that only repeats the title', () => {
+    expect(entries[4].detail).toBeNull();
+    const [called] = buildDealTimeline(deal, [touch('m1', '2026-09-15', 'call', 'outbound', null, 'Called')], lane);
+    expect(called).toMatchObject({ title: 'Called', detail: null });
   });
 
   it("puts the buyer's exact words on their newest reply only", () => {

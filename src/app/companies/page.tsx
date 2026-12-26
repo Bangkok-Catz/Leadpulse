@@ -419,7 +419,8 @@ function Accounts() {
   };
 
   // Phone: name over what they make, the date over the chips. Desktop: one 44px line. The whole
-  // row opens the account; the Local / Export chip is its own button above it.
+  // row opens the account; the Local / Export chip is its own button above it. Most accounts are
+  // local prospects, so only the others carry a chip: export, not sure, customer, lost.
   const renderRow = (company: Company, showStatus: boolean) => {
     const people = matchedPeople.get(company.id);
     const makes = company.what_they_make?.trim() || company.industry?.trim() || '';
@@ -435,7 +436,7 @@ function Accounts() {
         key={company.id}
         onClick={() => setSelectedCompany(company.id)}
         className={clsx(
-          'relative grid w-full cursor-pointer items-center gap-x-2.5 px-3 py-2 text-left hover:bg-clay-surface active:bg-clay-surface',
+          'group relative grid w-full cursor-pointer items-center gap-x-2.5 px-3 py-2 text-left hover:bg-clay-surface active:bg-clay-surface',
           'grid-cols-[36px_minmax(0,1fr)_auto] md:h-11 md:gap-x-3 md:py-0',
           showStatus
             ? 'md:grid-cols-[32px_minmax(0,1.35fr)_minmax(0,1fr)_8.5rem_8.5rem_5.75rem]'
@@ -468,17 +469,17 @@ function Accounts() {
           )}
         </span>
         <span className="pointer-events-none flex flex-col items-end gap-1 md:contents">
-          <span className="hidden md:block"><AccountMarketChip company={company} call={call} /></span>
+          <span className="hidden md:block"><AccountMarketChip company={company} call={call} quiet /></span>
           <span className={clsx('whitespace-nowrap text-xs md:text-[12.5px]', value ? 'text-clay-ink' : when && WHEN_TONE[when.tone])} title={when?.date}>
             {value ?? (when && <><span className="md:hidden">{when.short}</span><span className="hidden md:inline">{when.text}</span></>)}
           </span>
           <span className="flex items-center gap-1 md:contents">
-            <span className="md:hidden"><AccountMarketChip company={company} call={call} /></span>
-            {showStatus && (
+            {call.market !== 'local' && <span className="md:hidden"><AccountMarketChip company={company} call={call} /></span>}
+            {showStatus && (company.status === 'prospect' ? <span className="max-md:hidden" /> : (
               <span className={clsx('justify-self-start whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium', status.className)}>
                 {status.label}
               </span>
-            )}
+            ))}
           </span>
         </span>
       </div>
@@ -500,11 +501,12 @@ function Accounts() {
         </div>
         <div className="flex items-center gap-2">
           <ViewToggle value={view} onChange={setView} />
+          {/* On a phone the + adds one. */}
           <button
             onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 px-3 py-2 bg-clay-ink text-clay-canvas text-sm font-medium rounded-lg motion-press"
+            className="hidden items-center gap-2 px-3 py-2 bg-clay-ink text-clay-canvas text-sm font-medium rounded-lg motion-press lg:flex"
           >
-            <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New</span>
+            <Plus className="w-4 h-4" /> New
           </button>
         </div>
       </div>

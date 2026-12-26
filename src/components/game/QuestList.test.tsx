@@ -37,7 +37,7 @@ describe("This week's list", () => {
     expect(screen.getByRole('tab', { name: /Late/ }).textContent).toBe('Late1');
 
     const entry = screen.getByTestId('cold-entry');
-    expect(entry.textContent).toMatch(/2 steps have gone cold/);
+    expect(entry.textContent).toMatch(/2 gone cold/);
     expect(screen.queryByTestId('cold-tools')).toBeNull();
     fireEvent.click(within(entry).getByRole('button', { name: 'Re-plan' }));
 

@@ -38,7 +38,7 @@ const meeting: Meeting = {
 describe('InteractionThread', () => {
   it('shows an empty state when there are no meetings', () => {
     render(<InteractionThread meetings={[]} allContacts={[contact]} deals={[]} companies={[]} />);
-    expect(screen.getByText('No interactions yet')).toBeTruthy();
+    expect(screen.getByText('Nothing logged yet')).toBeTruthy();
   });
 
   it('renders a meeting row with type, counterparty, and outcome', () => {

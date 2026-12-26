@@ -67,7 +67,7 @@ export function FindOrAddProvider({ children }: { children: React.ReactNode }) {
         type="button"
         onClick={openFind}
         aria-label="Find or add"
-        className={clsx('fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-clay-ink text-clay-canvas shadow-lg motion-press lg:hidden', focusRing)}
+        className={clsx('fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-clay-ink text-clay-canvas shadow-lg motion-press lg:hidden', focusRing)}
       >
         <Plus className="h-7 w-7" aria-hidden="true" />
       </button>

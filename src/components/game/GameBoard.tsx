@@ -10,7 +10,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
-import { ChevronDown, Crown, Flame, Package, Sparkles, Star, Trophy, type LucideIcon } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import Drawing, { type DrawingName } from '@/components/art/Drawing';
 import CompanyLogo from '@/components/CompanyLogo';
 import { POINTS, RUN_SIZE, STOPS, type Badge, type BadgeId, type StopId } from '@/utils/game';
 
@@ -23,6 +24,7 @@ export interface BoardToken {
 }
 
 const MAX_FACES = 3;
+const STOP_ART: Record<StopId, DrawingName> = { reach: 'dm', reply: 'wait', sample: 'sample', testing: 'test', won: 'won' };
 
 export function GameBoard({ counts, tokens, onStop, title = 'Your board', link = { href: '/deals', label: 'Open Pipeline' } }: {
   counts: Record<StopId, number>;
@@ -53,7 +55,7 @@ export function GameBoard({ counts, tokens, onStop, title = 'Your board', link =
           const goal = stop.id === 'won';
           return (
             <li key={stop.id} className={clsx('flex min-w-0 flex-col items-center', onStop && 'relative')} aria-label={`${stop.label}: ${counts[stop.id]} ${stop.sub}`}>
-              <span className="flex h-[30px] items-center justify-center">
+              <span className={clsx('flex items-center justify-center', tokens.length > 0 && 'h-[30px]')}>
                 {here.slice(0, MAX_FACES).map((t, j) => (
                   <motion.span
                     key={t.dealId}
@@ -69,7 +71,7 @@ export function GameBoard({ counts, tokens, onStop, title = 'Your board', link =
                 ))}
                 {here.length > MAX_FACES && <span className="ml-0.5 text-[10px] text-clay-muted">+{here.length - MAX_FACES}</span>}
               </span>
-              <span className="relative mt-2 flex w-full justify-center">
+              <span className="relative mt-1 flex w-full justify-center">
                 <span
                   aria-hidden="true"
                   className={clsx('absolute top-1/2 h-0.5 -translate-y-1/2 bg-clay-hairline dark:bg-clay-muted-soft/40', i === 0 ? 'left-1/2 right-0' : i === STOPS.length - 1 ? 'left-0 right-1/2' : 'inset-x-0')}
@@ -77,17 +79,17 @@ export function GameBoard({ counts, tokens, onStop, title = 'Your board', link =
                 <span
                   key={bumps[stop.id]}
                   className={clsx(
-                    'zams-mono relative grid h-[42px] w-[42px] place-items-center rounded-full border-2 text-[12.5px] tabular-nums text-clay-ink',
-                    goal ? 'border-clay-ochre bg-clay-ochre/15' : 'border-clay-hairline bg-white dark:border-clay-muted-soft/50 dark:bg-clay-card',
+                    'relative grid h-12 w-12 place-items-center rounded-full border-2',
+                    goal ? 'border-clay-ochre bg-clay-canvas dark:bg-clay-card' : 'border-clay-hairline bg-white dark:border-clay-muted-soft/50 dark:bg-clay-card',
                     bumps[stop.id] > 0 && 'lp-bump',
                     goal && bumps[stop.id] > 0 && 'lp-glow',
                   )}
                 >
-                  {counts[stop.id]}
+                  <Drawing name={STOP_ART[stop.id]} bold className="h-7 w-7 text-clay-ink" />
                 </span>
               </span>
-              <span className="mt-1.5 text-center text-[11.5px] font-semibold text-clay-ink">{stop.label}</span>
-              <span className="text-center text-[10.5px] text-clay-muted">{stop.sub}</span>
+              <span className="zams-mono mt-1.5 text-[15px] leading-tight tabular-nums text-clay-ink">{counts[stop.id]}</span>
+              <span className="text-center text-[11.5px] text-clay-muted">{stop.label}</span>
               {onStop && (
                 <button
                   type="button"
@@ -104,7 +106,7 @@ export function GameBoard({ counts, tokens, onStop, title = 'Your board', link =
   );
 }
 
-const BADGE_ICON: Record<BadgeId, LucideIcon> = { ten: Trophy, six: Flame, three: Star, samples: Package, clean: Sparkles, owner: Crown };
+const BADGE_ART: Record<BadgeId, DrawingName> = { ten: 'star', six: 'flame', three: 'won', samples: 'sample', clean: 'week', owner: 'crown' };
 
 export function BadgeGrid({ badges, fresh }: { badges: Badge[]; fresh: ReadonlySet<BadgeId> }) {
   const got = badges.filter(b => b.unlocked).length;
@@ -116,7 +118,6 @@ export function BadgeGrid({ badges, fresh }: { badges: Badge[]; fresh: ReadonlyS
       </div>
       <ul className="grid grid-cols-3 gap-2">
         {badges.map(b => {
-          const Icon = BADGE_ICON[b.id];
           const isNew = fresh.has(b.id);
           return (
             <li
@@ -129,12 +130,10 @@ export function BadgeGrid({ badges, fresh }: { badges: Badge[]; fresh: ReadonlyS
                 isNew && 'lp-shine',
               )}
             >
-              <span className={clsx('mb-1 grid h-10 w-10 place-items-center rounded-full', b.unlocked ? 'bg-clay-ochre/15 text-clay-ochre' : 'bg-clay-canvas text-clay-muted-soft', isNew && 'lp-medal')}>
-                <Icon className="h-[19px] w-[19px]" aria-hidden="true" />
-              </span>
+              <Drawing name={BADGE_ART[b.id]} pen={isNew} className={clsx('mb-0.5 h-10 w-10', b.unlocked ? 'text-clay-ink' : 'text-clay-muted-soft opacity-60 grayscale', isNew && 'lp-medal')} />
               <b className={clsx('text-[12.5px] font-semibold', b.unlocked ? 'text-clay-ink' : 'text-clay-muted')}>{b.name}</b>
-              <span className="text-[11px] leading-tight text-clay-muted">{b.desc}</span>
-              {b.unlocked && b.got && <span className="text-[11px] font-medium text-clay-ink/80">{b.got}</span>}
+              {/* How to earn it until it is earned; then when it was. */}
+              <span className="text-[11px] leading-tight text-clay-muted" title={b.desc}>{b.unlocked && b.got ? b.got : b.desc}</span>
             </li>
           );
         })}

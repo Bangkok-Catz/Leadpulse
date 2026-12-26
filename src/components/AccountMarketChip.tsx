@@ -17,7 +17,12 @@ const CHIP: Record<Market | 'unsure', string> = {
 
 /** The Local / Export chip on an Accounts row. One tap opens Local / Export; Pat's choice is
  *  saved on the account (companies.market) with Undo, and wins over the rules from then on. */
-export default function AccountMarketChip({ company, call }: { company: Company; call: MarketCall }) {
+export default function AccountMarketChip({ company, call, quiet = false }: {
+  company: Company;
+  call: MarketCall;
+  /** in a list: Local, the usual case, shows only on hover or focus */
+  quiet?: boolean;
+}) {
   const { refresh, logActivity, undoActivity } = useCrm();
   const { addToast } = useToast();
   const [open, setOpen] = useState(false);
@@ -75,8 +80,8 @@ export default function AccountMarketChip({ company, call }: { company: Company;
         className="flex items-center"
       >
         {/* Phones give every button a 44px tap area; the pill stays chip-sized inside it. */}
-        <span className={clsx('whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium', CHIP[tone])}>
-          {call.market ? label : 'Not sure · set'}
+        <span className={clsx('whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium', CHIP[tone], quiet && tone === 'local' && !open && 'opacity-0 transition-opacity group-hover:opacity-100 [button:focus-visible>&]:opacity-100')}>
+          {label}
         </span>
       </button>
       {open && (

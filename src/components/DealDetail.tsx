@@ -1,9 +1,11 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { AlertCircle, Check, Edit2, Loader2, Undo2, X, MessageCircle, MoreHorizontal, ChevronRight } from 'lucide-react';
+import { AlertCircle, Check, Edit2, Loader2, Undo2, X, MoreHorizontal, ChevronRight } from 'lucide-react';
 import clsx from 'clsx';
-import { Deal, DealWorkflowAction, SampleStatus } from '@/types/crm';
+import { Deal, DealWorkflowAction, MEETING_TYPE_LABELS, SampleStatus } from '@/types/crm';
+import Drawing, { TOUCH_ART } from '@/components/art/Drawing';
+import DayTile, { shortDate } from '@/components/art/Tile';
 import { useToast } from '@/components/ToastProvider';
 import { useCrm } from '@/components/CrmProvider';
 import { dealClientName } from '@/utils/dealLabel';
@@ -12,6 +14,7 @@ import {
   SAMPLE_STATUS_OPTIONS,
   WORKFLOW_BY_ID,
   WORKFLOW_LANES,
+  addDaysToDateKey,
   getWorkflowAction,
   deriveNudge,
   formatDerivedNudgeBadge,
@@ -284,10 +287,8 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
   };
 
   /** One-tap follow-up reschedule from today: +1d / +3d / next week. */
-  const snoozeFollowup = async (days: number) => {
-    const target = new Date();
-    target.setDate(target.getDate() + days);
-    const followup_date = localDateKey(target);
+  const snoozeFollowup = async (followup_date: string) => {
+    if (followup_date === deal.followup_date) return;
     setSaving(true);
     setError(null);
     const before = beforeSnapshot();
@@ -606,8 +607,10 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
                   </span>
                 )}
                 {lastTouch && (
-                  <span className="ml-auto text-clay-muted">
-                    Last touch · {lastTouch.type === 'dm' ? 'DM' : lastTouch.type.charAt(0).toUpperCase() + lastTouch.type.slice(1)} · {formatScheduleDate(lastTouch.date).replace(/ \d{4}$/, '')}
+                  <span className="ml-auto inline-flex items-center gap-1.5 text-clay-muted" title={`Last touch: ${MEETING_TYPE_LABELS[lastTouch.type]}`}>
+                    <Drawing name={lastTouch.direction === 'inbound' ? 'reply' : TOUCH_ART[lastTouch.type]} bold className="h-5 w-5 text-clay-ink" />
+                    <span className="sr-only">Last touch: {MEETING_TYPE_LABELS[lastTouch.type]}, </span>
+                    {shortDate(lastTouch.date)}
                   </span>
                 )}
               </div>
@@ -676,18 +679,11 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
               </p>
             )}
             {!editing && !isClosed && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {[{ days: 1, label: '+1 day' }, { days: 3, label: '+3 days' }, { days: 7, label: 'Next week' }].map(chip => (
-                  <button
-                    key={chip.days}
-                    type="button"
-                    onClick={() => void snoozeFollowup(chip.days)}
-                    disabled={saving}
-                    className="h-8 rounded-lg border border-clay-hairline px-3 text-xs text-clay-body hover:border-clay-ink/30 hover:text-clay-ink disabled:opacity-50"
-                  >
-                    {chip.label}
-                  </button>
-                ))}
+              <div role="group" aria-label="Move the follow-up" className="mt-1.5 grid max-w-72 grid-cols-3 gap-2">
+                {[1, 3, 7].map(days => {
+                  const date = addDaysToDateKey(today, days);
+                  return <DayTile key={days} date={date} today={today} on={deal.followup_date === date} onClick={() => void snoozeFollowup(date)} disabled={saving} />;
+                })}
               </div>
             )}
           </section>
@@ -696,10 +692,10 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
             <button
               type="button"
               onClick={() => setLogOpen(true)}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-clay-ink text-sm font-medium text-clay-canvas hover:opacity-90"
+              aria-label="Log touch"
+              className="flex h-12 w-full items-center justify-center rounded-xl bg-clay-ink text-[15px] font-semibold text-clay-canvas hover:opacity-90"
             >
-              <MessageCircle className="h-4 w-4" />
-              Log touch
+              Log
             </button>
           )}
 

@@ -65,9 +65,9 @@ export default function RootLayout({
             <CrmProvider>
               <ToastProvider>
                 <FindOrAddProvider>
-                  <div className="flex h-screen overflow-hidden bg-clay-canvas text-clay-body">
+                  <div className="flex h-dvh overflow-hidden bg-clay-canvas text-clay-body">
                     <Sidebar />
-                    <main className="flex-1 overflow-y-auto pt-14 lg:pt-0">
+                    <main className="flex-1 overflow-y-auto pt-14 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:py-0">
                       {children}
                     </main>
                   </div>

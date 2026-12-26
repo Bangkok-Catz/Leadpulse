@@ -183,7 +183,8 @@ export default function TodayPage() {
             <h1 className="zams-display text-3xl md:text-[34px] leading-none">This week</h1>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        {/* On a phone the + does both. */}
+        <div className="hidden shrink-0 items-center gap-2 lg:flex">
           <button
             type="button"
             onClick={() => setIsCreateOpen(true)}

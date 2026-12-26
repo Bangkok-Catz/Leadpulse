@@ -9,6 +9,7 @@ import { useToast } from '@/components/ToastProvider';
 import { useCrm } from '@/components/CrmProvider';
 import * as crm from '@/lib/crm';
 import { resizeImageToSquare, validateLogoFile } from '@/lib/image';
+import AccountMarketChip from '@/components/AccountMarketChip';
 import CompanyLogo from '@/components/CompanyLogo';
 import WebsiteFill from '@/components/WebsiteFill';
 import EntityAvatar from '@/components/EntityAvatar';
@@ -36,6 +37,7 @@ import { formatScheduleDate } from '@/utils/deal-schedule';
 import { deriveRetentionDueSignals, existingRetentionReferenceDate } from '@/utils/followup-policy';
 import { deriveMapStatus } from '@/utils/stakeholder-map';
 import { ACQUISITION_SOURCE_OPTIONS, acquisitionLabel, normalizeAcquisition } from '@/utils/acquisition-source';
+import { accountMarket } from '@/utils/account-market';
 import { branchLabel } from '@/utils/company-duplicates';
 
 // 'closed' is set by the Closed down action (it also parks the open deals), so the dropdown
@@ -494,6 +496,7 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
             {!editing && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <span className="rounded bg-clay-card px-1.5 py-0.5 text-[11px] text-clay-body">{COMPANY_STATUS_LABELS[company.status]}</span>
+                <AccountMarketChip company={company} call={accountMarket(company, companyContacts)} />
                 {parentCompany && (
                   onOpenCompany ? (
                     <button type="button" onClick={() => onOpenCompany(parentCompany.id)} className={linkChip}>
