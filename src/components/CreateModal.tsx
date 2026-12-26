@@ -1,22 +1,18 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { Company, Contact, Deal, DealWorkflowAction, PRODUCT_OPTIONS, COMPANY_STATUS_LABELS, CONTACT_STATUS_LABELS, MEETING_TYPE_LABELS } from '@/types/crm';
-import { X, Save, Loader2, Building2, Users, Kanban, Calendar, Mail, MessageCircle, Phone } from 'lucide-react';
+import { Company, Contact, Deal, COMPANY_STATUS_LABELS, CONTACT_STATUS_LABELS, MEETING_TYPE_LABELS } from '@/types/crm';
+import { X, Save, Loader2, Building2, Users, Calendar, Mail, MessageCircle, Phone } from 'lucide-react';
 import LinkFill from '@/components/LinkFill';
 import { existingAccount, leadNotes, leadRoute, type LeadRoute } from '@/utils/lead-apply';
 import type { PageLead } from '@/utils/page-extract';
 import ContactPicker from '@/components/ContactPicker';
-import { NUDGE_OPTIONS, SAMPLE_STATUS_OPTIONS, WORKFLOW_BY_ID, WORKFLOW_LANES } from '@/utils/deal-workflow';
-import { deriveDealIdentity } from '@/utils/dealLabel';
 import ContactFields, { EMPTY_CONTACT_FIELDS, contactFieldsForSave, contactFieldsProblem, type ContactFieldValues } from '@/components/ContactFields';
 import ModalShell from '@/components/motion/ModalShell';
-import { readBaht } from '@/utils/baht';
 import { businessDateKey } from '@/utils/business-time';
-import { ACQUISITION_SOURCE_OPTIONS, DEAL_FORM_SOURCE_KEY, normalizeAcquisition } from '@/utils/acquisition-source';
+import { ACQUISITION_SOURCE_OPTIONS, normalizeAcquisition } from '@/utils/acquisition-source';
 
-type ModalType = 'company' | 'contact' | 'deal' | 'meeting';
-const DRAFTING_WORKFLOWS = new Set<DealWorkflowAction>(['outreach', 'reply', 'reschedule']);
+type ModalType = 'company' | 'contact' | 'meeting';
 
 interface CreateModalProps {
   isOpen: boolean;
@@ -52,8 +48,6 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
     switch (t) {
       case 'company': return { name: '', status: 'prospect', lead_source: '', acquisition_source: '', acquisition_campaign: '', account_owner: 'Pat', tags: '', industry: '', size: 'B', address: '', website: '', notes: '' };
       case 'contact': return { name: '', identity_quality: 'unknown', outreach_language: 'autodetect', email: '', phone: '', phone_second: '', line: '', instagram: '', whatsapp: '', job_title: '', company_id: '', status: 'uncontacted', notes: '' };
-      // title + client are auto-derived from Product + Company on submit (no manual entry)
-      case 'deal': return { stage: 'research', product: 'Butter', company_id: '', contact_ids: [] as string[], value: '', priority: 'medium', next_action: '', draft_primary_ask: '', followup_date: '', workflow_action: 'outreach', nudge_stage: '', sample_status: '', notes: '' };
       case 'meeting': return { description: '', type: 'call', date: businessDateKey(), company_id: '', contact_ids: [] as string[], deal_id: '', product: 'Butter', summary: '', outcome: '', followup_date: '' };
     }
   }
@@ -76,31 +70,11 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
     }));
   };
   const route: LeadRoute | null = type === 'company' ? form.contact_route ?? null : null;
-  // New deal: the selected company's source, unless Pat changed it in this form.
-  const dealCompany = type === 'deal' ? companies.find(c => c.id === form.company_id) : undefined;
-  const dealSourceValue: string = form.deal_source ?? dealCompany?.acquisition_source ?? '';
-  const dealCampaignValue: string = form.deal_campaign ?? dealCompany?.acquisition_campaign ?? '';
-  const handleDealCompanyChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const { value } = e.target;
-    setForm(prev => ({ ...prev, company_id: value, deal_source: undefined, deal_campaign: undefined }));
-  };
   const duplicate = type === 'company' ? existingAccount(companies, form.name ?? '', form.website ?? '') : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (savingRef.current) return;
-    const dealValue = readBaht(form.value);
-    if (type === 'deal') {
-      if (!dealValue.ok) {
-        setError(dealValue.error);
-        return;
-      }
-      const laneError = validateDealWorkflow(form);
-      if (laneError) {
-        setError(laneError);
-        return;
-      }
-    }
     if (type === 'contact') {
       const problem = contactFieldsProblem({ identity_quality: form.identity_quality, name: form.name ?? '' });
       if (problem) {
@@ -114,25 +88,6 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
     const cleaned: Record<string, any> = type === 'contact' ? contactFieldsForSave({ ...form }) : { ...form };
     if (cleaned.tags) cleaned.tags = cleaned.tags.split(',').map((t: string) => t.trim()).filter(Boolean);
     if (type === 'company') Object.assign(cleaned, normalizeAcquisition(cleaned));
-    if (type === 'deal') {
-      cleaned.value = (dealValue.ok && dealValue.value) || null;
-      delete cleaned.notes;
-      // Auto-derive title + client from Product + Company (or Contact) — no manual text entry.
-      const co = companies.find((c) => c.id === cleaned.company_id);
-      const ct = contacts.find((c) => (cleaned.contact_ids || [])[0] === c.id);
-      const derived = deriveDealIdentity(cleaned.product, co?.name || '', ct?.name || '');
-      cleaned.title = derived.title;
-      cleaned.client = derived.client;
-      // The source belongs to the company: send it as a company change, only when Pat changed it.
-      delete cleaned.deal_source;
-      delete cleaned.deal_campaign;
-      if (co) {
-        const next = normalizeAcquisition({ acquisition_source: dealSourceValue, acquisition_campaign: dealCampaignValue });
-        if (next.acquisition_source !== (co.acquisition_source ?? null) || next.acquisition_campaign !== (co.acquisition_campaign ?? null)) {
-          cleaned[DEAL_FORM_SOURCE_KEY] = next;
-        }
-      }
-    }
     savingRef.current = true;
     setSaving(true);
     try {
@@ -147,24 +102,8 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
     }
   };
 
-  const handleWorkflowChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const lane = e.target.value;
-    setForm((prev: Record<string, any>) => {
-      const next: Record<string, any> = { ...prev, workflow_action: lane };
-      if (lane !== 'reschedule') next.nudge_stage = '';
-      if (lane !== 'sample') next.sample_status = '';
-      // "Successful" is a real outcome — it closes the deal, like the detail drawer does.
-      if (lane === 'success') {
-        next.stage = 'closed_won';
-        next.followup_date = '';
-      }
-      return next;
-    });
-  };
-
-  const titles: Record<ModalType, string> = { company: 'New Company', contact: 'New Contact', deal: 'New Deal', meeting: 'Log Interaction' };
-  const icons: Record<ModalType, React.ReactNode> = { company: <Building2 className="w-5 h-5" />, contact: <Users className="w-5 h-5" />, deal: <Kanban className="w-5 h-5" />, meeting: <Calendar className="w-5 h-5" /> };
-  const showDraftingBrief = type === 'deal' && (DRAFTING_WORKFLOWS.has(form.workflow_action) || Boolean(form.draft_primary_ask?.trim()));
+  const titles: Record<ModalType, string> = { company: 'New Company', contact: 'New Contact', meeting: 'Log Interaction' };
+  const icons: Record<ModalType, React.ReactNode> = { company: <Building2 className="w-5 h-5" />, contact: <Users className="w-5 h-5" />, meeting: <Calendar className="w-5 h-5" /> };
 
   return (
     <ModalShell
@@ -239,46 +178,6 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
             </>
           )}
 
-          {type === 'deal' && (
-            <>
-              <div className="rounded-lg bg-clay-surface px-3 py-2 text-xs text-clay-muted">
-                Deal name &amp; client auto-fill from Product + Company below.
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Select label="Product" name="product" value={form.product} onChange={handleChange} options={PRODUCT_OPTIONS.map(p => ({ value: p, label: p }))} />
-                <Select label="Priority" name="priority" value={form.priority} onChange={handleChange} options={[{ value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }, { value: 'low', label: 'Low' }]} />
-              </div>
-              <Select label="Company" name="company_id" value={form.company_id} onChange={handleDealCompanyChange} options={[{ value: '', label: '— None —' }, ...companies.map(c => ({ value: c.id, label: c.name }))]} />
-              {dealCompany && (
-                <div className="grid grid-cols-2 gap-3">
-                  <Select label="Source" name="deal_source" value={dealSourceValue} onChange={handleChange} options={[{ value: '', label: '— Not set —' }, ...ACQUISITION_SOURCE_OPTIONS]} />
-                  {dealSourceValue ? (
-                    <Field label="Campaign or ad" name="deal_campaign" value={dealCampaignValue} onChange={handleChange} placeholder="Optional" />
-                  ) : <div />}
-                  <p className="col-span-2 -mt-2 text-xs text-clay-muted">Saved on {dealCompany.name}; every deal with them shares it.</p>
-                </div>
-              )}
-              <Field label="Value (THB)" name="value" value={form.value} onChange={handleChange} inputMode="decimal" placeholder="e.g., 50,000" />
-              <div>
-                <Select label="Action Lane" name="workflow_action" value={form.workflow_action} onChange={handleWorkflowChange} options={WORKFLOW_LANES.map(lane => ({ value: lane.id, label: lane.label }))} />
-                <p className="text-xs text-clay-muted mt-1">{WORKFLOW_BY_ID[form.workflow_action as DealWorkflowAction]?.description}</p>
-              </div>
-              {form.workflow_action === 'sample' && (
-                <Select label="Sample Status" name="sample_status" value={form.sample_status} onChange={handleChange} options={[{ value: '', label: '— Choose status —' }, ...SAMPLE_STATUS_OPTIONS.map(option => ({ value: option.value, label: option.label }))]} />
-              )}
-              <Field label="CRM next action" name="next_action" value={form.next_action} onChange={handleChange} placeholder="What needs to happen internally?" />
-              {showDraftingBrief && (
-                <section className="rounded-xl border border-clay-lavender/30 bg-clay-lavender/10 p-3">
-                  <p className="text-[10px] font-semibold tracking-wider text-clay-muted">EBIMARU DRAFTING BRIEF</p>
-                  <p className="mt-1 mb-3 text-xs text-clay-muted">One client question only. This is drafting guidance, not a send instruction.</p>
-                  <Field label="Primary client ask" name="draft_primary_ask" value={form.draft_primary_ask} onChange={handleChange} placeholder="What one thing should the client answer?" />
-                </section>
-              )}
-              <Field label="Follow-up Date" name="followup_date" type="date" value={form.followup_date} onChange={handleChange} />
-              <ContactPicker contacts={contacts} companies={companies} selectedCompanyId={form.company_id} selectedIds={form.contact_ids || []} onChange={ids => setForm(prev => ({ ...prev, contact_ids: ids }))} />
-            </>
-          )}
-
           {type === 'meeting' && (
             <>
               <Field label="Description *" name="description" value={form.description} onChange={handleChange} required placeholder="e.g., Follow-up call with K. Oil" />
@@ -309,16 +208,6 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
       </>
     </ModalShell>
   );
-}
-
-// Same lane rules as the DealDetail drawer, applied at creation time.
-function validateDealWorkflow(form: Record<string, any>): string | null {
-  const lane = form.workflow_action;
-  if (lane === 'sample' && !form.sample_status) return 'Choose whether the sample was sent or received.';
-  if (lane === 'testing' && !form.followup_date) return 'Set the client testing date before saving.';
-  if (lane === 'reschedule' && !form.followup_date) return 'Set the rescheduled follow-up date.';
-  if (lane === 'parked' && !form.followup_date) return 'Parked deals need a revisit date.';
-  return null;
 }
 
 function RouteChip({ icon, text }: { icon: React.ReactNode; text: string }) {

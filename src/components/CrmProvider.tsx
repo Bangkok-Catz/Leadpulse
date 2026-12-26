@@ -35,7 +35,8 @@ interface CrmContextType {
   addMeeting: (meeting: Omit<Meeting, 'id' | 'created_at'>) => Promise<Meeting | void>;
   createContact: (contact: Omit<Contact, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
   createCompany: (company: Omit<Company, 'id' | 'created_at' | 'updated_at'>) => Promise<Company>;
-  createDeal: (deal: Omit<Deal, 'id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  /** Returns the id of its entry in Recent changes, which Undo takes back. */
+  createDeal: (deal: Omit<Deal, 'id' | 'created_at' | 'updated_at'>) => Promise<string | void>;
   deleteEntity: (entity: ActivityEntry['entity'], id: string, label: string) => Promise<void>;
   restoreEntity: (entity: ActivityEntry['entity'], id: string) => Promise<void>;
   activities: ActivityEntry[];
@@ -372,7 +373,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       },
       createDeal: async (deal) => {
         const created = await crm.createDeal(deal);
-        logActivity({
+        const activityId = logActivity({
           type: 'create',
           entity: 'deal',
           entityId: (created as any).id,
@@ -380,6 +381,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
           undoPayload: { id: (created as any).id },
         });
         await refresh();
+        return activityId;
       },
       deleteEntity: async (entity, id, label) => {
         await crm.softDelete(TABLE_FOR[entity], id);

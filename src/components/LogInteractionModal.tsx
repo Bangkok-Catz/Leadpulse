@@ -6,8 +6,7 @@
 // utils/touch-form.ts. Everything rarely needed waits behind More.
 
 import { useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import { Loader2, Search, X } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import type { Company, Contact, Deal, DealWorkflowAction, Meeting, SampleStatus } from '@/types/crm';
 import * as crm from '@/lib/crm';
@@ -16,12 +15,12 @@ import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
 import DayTile, { Tile, shortDate } from '@/components/art/Tile';
-import FindRow, { foundKey, foundName } from '@/components/log/FindRow';
+import WhoView, { Chip, CloseButton, field, focusRing } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
 import { SAMPLE_STATUS_OPTIONS, WORKFLOW_BY_ID, addDaysToDateKey, getWorkflowAction } from '@/utils/deal-workflow';
 import type { ScheduleIntent } from '@/utils/deal-schedule';
 import { localDateKey } from '@/utils/deal-board';
-import { findAccounts, type Found } from '@/utils/find-account';
+import type { Found } from '@/utils/find-account';
 import { lanePrefill } from '@/utils/lane-playbook';
 import {
   automaticLane, buildTouch, dateOf, datePages, defaultNext, isClosedDeal, laneChoices, laneNeedsDate, likelyPerson,
@@ -57,8 +56,6 @@ const TILES: { kind: Exclude<TouchKind, 'note'>; word: string; art: DrawingName 
   { kind: 'reply', word: 'Reply', art: 'reply' },
 ];
 
-const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
-const field = 'w-full rounded-xl border border-clay-hairline bg-transparent px-3.5 text-base text-clay-ink placeholder:text-clay-muted focus:border-clay-ink/40 focus:outline-none focus:ring-2 focus:ring-clay-lavender/40';
 
 const dayOf = (dateKey: string) => Number(dateKey.slice(8, 10));
 const monthOf = (dateKey: string) => shortDate(dateKey).split(' ')[1];
@@ -457,95 +454,5 @@ function LogForm({
         </button>
       </div>
     </form>
-  );
-}
-
-/** Who it was with: the people at this account, or a search for another one. */
-function WhoView({ companyId, lockAccount, companies, contacts, deals, contactIds, onPerson, onPick, onBack, onClose }: {
-  companyId: string | null;
-  lockAccount: boolean;
-  companies: Company[];
-  contacts: Contact[];
-  deals: Deal[];
-  contactIds: string[];
-  onPerson: (id: string | null) => void;
-  onPick: (row: Found) => void;
-  onBack?: () => void;
-  onClose: () => void;
-}) {
-  const [query, setQuery] = useState('');
-  const here = query.trim() ? [] : peopleAt(companyId, contacts);
-  const found = lockAccount ? [] : findAccounts({ query, companies, contacts, deals }).filter(row => query.trim() || row.company?.id !== companyId);
-  return (
-    <div role="group" aria-label="Who was it with?" className={clsx('flex min-h-0 flex-col text-clay-ink md:h-auto md:flex-1', !lockAccount && 'h-[88dvh]')}>
-      <div className="flex items-center justify-between gap-2 px-4 pt-4">
-        <h2 className="text-lg font-semibold">Who?</h2>
-        <CloseButton onClick={onBack ?? onClose} label={onBack ? 'Back' : 'Close'} />
-      </div>
-      {!lockAccount && (
-        <div className="px-4 pt-2">
-          <SearchBox value={query} onChange={setQuery} onEnter={() => found[0] && onPick(found[0])} />
-        </div>
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-2">
-        {here.length > 0 && (
-          <div role="group" aria-label="People here" className="flex flex-wrap gap-1.5 py-2">
-            {here.map(person => (
-              <Chip key={person.id} on={contactIds.includes(person.id)} onClick={() => onPerson(person.id)}>{person.name}</Chip>
-            ))}
-            <Chip on={contactIds.length === 0} onClick={() => onPerson(null)}>No one</Chip>
-          </div>
-        )}
-        <ul>
-          {found.map(row => <FindRow key={foundKey(row)} row={row} label={`Log for ${foundName(row)}`} onPick={() => onPick(row)} />)}
-        </ul>
-        {query.trim() && found.length === 0 && <p className="py-4 text-sm text-clay-muted">No one by that name.</p>}
-      </div>
-    </div>
-  );
-}
-
-export function SearchBox({ value, onChange, onEnter }: { value: string; onChange: (value: string) => void; onEnter?: () => void }) {
-  return (
-    <div className="relative">
-      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-clay-muted" aria-hidden="true" />
-      <input
-        type="search"
-        autoFocus
-        autoComplete="off"
-        autoCorrect="off"
-        aria-label="Name, phone or email"
-        placeholder="Name, phone or email"
-        value={value}
-        onChange={event => onChange(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); onEnter?.(); } }}
-        className={clsx(field, 'h-12 pl-10')}
-      />
-    </div>
-  );
-}
-
-export function CloseButton({ onClick, disabled, label = 'Close' }: { onClick: () => void; disabled?: boolean; label?: string }) {
-  return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-label={label} className={clsx('-mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-clay-muted hover:bg-clay-surface hover:text-clay-ink disabled:opacity-40', focusRing)}>
-      <X className="h-5 w-5" aria-hidden="true" />
-    </button>
-  );
-}
-
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={clsx(
-        'inline-flex min-h-11 items-center rounded-xl border px-3 text-sm transition-colors',
-        on ? 'border-clay-ink bg-clay-lavender/25 font-semibold text-clay-ink' : 'border-clay-hairline text-clay-body hover:border-clay-ink/30 hover:text-clay-ink',
-        focusRing,
-      )}
-    >
-      {children}
-    </button>
   );
 }

@@ -13,7 +13,6 @@ vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: ComponentProps<'a'>) => <a href={href} {...rest}>{children}</a>,
 }));
 vi.mock('@/components/blob', () => ({ Blob: () => null }));
-vi.mock('@/components/CreateModal', () => ({ default: () => null }));
 vi.mock('@/components/LogInteractionModal', () => ({
   default: ({ isOpen, selectedDealId, initialCompanyId, onSave, afterSave }: {
     isOpen: boolean;

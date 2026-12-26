@@ -9,17 +9,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Plus } from 'lucide-react';
 import clsx from 'clsx';
-import * as crm from '@/lib/crm';
 import { useCrm } from '@/components/CrmProvider';
 import { FindContext } from '@/components/find-context';
 import { useToast } from '@/components/ToastProvider';
-import CreateModal from '@/components/CreateModal';
 import Drawing from '@/components/art/Drawing';
 import LinkFill from '@/components/LinkFill';
-import LogInteractionModal, { CloseButton, SearchBox } from '@/components/LogInteractionModal';
+import LogInteractionModal from '@/components/LogInteractionModal';
 import FindRow, { foundKey, foundName } from '@/components/log/FindRow';
+import { AddRow, CloseButton, SearchBox, focusRing } from '@/components/log/WhoView';
+import NewDealModal from '@/components/NewDealModal';
 import ModalShell from '@/components/motion/ModalShell';
-import { splitDealFormSource } from '@/utils/acquisition-source';
 import { canAdd, findAccounts, type Found } from '@/utils/find-account';
 import { existingAccount, leadRoute, linkInText, newAccount, routeContact } from '@/utils/lead-apply';
 import type { PageLead } from '@/utils/page-extract';
@@ -28,25 +27,25 @@ type Step =
   | { at: 'find' }
   | { at: 'add'; name: string; link: string | null }
   | { at: 'log'; companyId?: string; contactIds?: string[] }
-  | { at: 'deal'; companyId: string };
+  | { at: 'deal'; companyId?: string };
 
-const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
 const small = clsx('inline-flex min-h-11 shrink-0 items-center rounded-xl px-3.5 text-sm font-semibold transition-colors', focusRing);
 
 export function FindOrAddProvider({ children }: { children: React.ReactNode }) {
-  const { companies, contacts, deals, addMeeting, createDeal } = useCrm();
+  const { companies, contacts, deals, addMeeting } = useCrm();
   const [step, setStep] = useState<Step | null>(null);
   // The dialogs stay mounted while they close, so the last account they were for is kept.
   const [log, setLog] = useState<{ companyId?: string; contactIds?: string[] }>({});
-  const [dealFor, setDealFor] = useState<{ company_id: string } | undefined>();
+  const [dealFor, setDealFor] = useState<string | undefined>();
   const close = useCallback(() => setStep(null), []);
   const openFind = useCallback(() => setStep({ at: 'find' }), []);
 
-  const go = (to: Step) => {
+  const go = useCallback((to: Step) => {
     if (to.at === 'log') setLog({ companyId: to.companyId, contactIds: to.contactIds });
-    if (to.at === 'deal') setDealFor({ company_id: to.companyId });
+    if (to.at === 'deal') setDealFor(to.companyId);
     setStep(to);
-  };
+  }, []);
+  const openDeal = useCallback((companyId?: string) => go({ at: 'deal', companyId }), [go]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -59,7 +58,7 @@ export function FindOrAddProvider({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [openFind]);
 
-  const value = useMemo(() => ({ openFind }), [openFind]);
+  const value = useMemo(() => ({ openFind, openDeal }), [openFind, openDeal]);
   return (
     <FindContext.Provider value={value}>
       {children}
@@ -90,21 +89,11 @@ export function FindOrAddProvider({ children }: { children: React.ReactNode }) {
         initialCompanyId={log.companyId}
         initialContactIds={log.contactIds}
       />
-      <CreateModal
+      <NewDealModal
         isOpen={step?.at === 'deal'}
         onClose={close}
-        onSave={async data => {
-          const { deal, companyPatch } = splitDealFormSource(data);
-          if (companyPatch) {
-            const { id, ...patch } = companyPatch;
-            await crm.updateCompany(id, patch);
-          }
-          await createDeal(deal);
-        }}
-        type="deal"
-        companies={companies}
-        contacts={contacts}
-        initialValues={dealFor}
+        companyId={dealFor}
+        onAdd={query => { const link = linkInText(query); go({ at: 'add', name: link ? '' : query, link }); }}
       />
     </FindContext.Provider>
   );
@@ -152,16 +141,7 @@ function FindBox({ onClose, go }: { onClose: () => void; go: (step: Step) => voi
             );
           })}
         </ul>
-        {!known && canAdd(query, companies) && (
-          <button
-            type="button"
-            onClick={() => go({ at: 'add', name: link ? '' : query.trim(), link })}
-            className={clsx('mt-2 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-clay-card px-3 py-2 text-left dark:bg-white/5', focusRing)}
-          >
-            <Drawing name="visit" className="h-10 w-10" />
-            <span className="min-w-0 truncate text-[15px] font-semibold">{link ? 'Add from this link' : `Add ${query.trim()}`}</span>
-          </button>
-        )}
+        {!known && canAdd(query, companies) && <AddRow query={query} onAdd={() => go({ at: 'add', name: link ? '' : query.trim(), link })} />}
       </div>
     </div>
   );
