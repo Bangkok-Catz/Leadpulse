@@ -38,7 +38,7 @@ export const TEMPLATE_LABEL: Record<TemplateKind, string> = {
   test_result: 'Test done: how did it go?',
   nudge_test: 'Nudge: tested, no feedback',
   paid_trial: 'Second sample asked: paid trial',
-  first_order_quote: 'Test passed: first-order quote',
+  first_order_quote: 'Test passed: first order',
   check_in: 'Customer check-in',
 };
 
@@ -100,6 +100,11 @@ export function isTradeAccount(company: ClassifiableCompany | null | undefined):
   return TRADE_SEGMENTS.has(segmentPainFor(company));
 }
 
+/** Already vegan, plant-based or dairy-free: asking whether customers want it without dairy would sound careless. */
+export function isDairyFreeAccount(company: ClassifiableCompany | null | undefined): boolean {
+  return Boolean(company) && /vegan|plant-?based|dairy-?free|วีแกน/i.test([company!.name, company!.industry, ...(company!.tags ?? [])].join(' '));
+}
+
 export interface DraftInput {
   kind: TemplateKind;
   language: DraftLanguage;
@@ -111,6 +116,8 @@ export interface DraftInput {
   application?: string | null;
   /** true for accounts that resell: the draft speaks of their range, not their menu */
   trade?: boolean;
+  /** true for a kitchen that already cooks without dairy: the first message does not ask about it */
+  dairyFree?: boolean;
   /** unanswered sends so far; picks which of the four nudges to draft */
   sendCount?: number;
 }
@@ -159,6 +166,8 @@ export function buildDraft(input: DraftInput): Draft {
     const sample = 'ตัวอย่างฟรีขนาด 500 กรัม 2 ก้อน';
     const later = 'หรือสะดวกให้ผมติดต่อกลับในช่วงที่เหมาะกว่านี้ครับ';
     const withApp = app ? ` กับ ${app}` : '';
+    // Wording Pat approved on 2026-12-27, butter only: name the one thing in the way, a no is fine.
+    const whichDoubt = `${hello} เรื่อง${product} ตอนนี้ติดตรงไหนครับ จังหวะ ราคา หรือยังไม่จำเป็นต้องใช้ ตอบสั้น ๆ ได้เลยครับ ถ้าไม่สนใจ บอกผมตรง ๆ ได้ครับ`;
     switch (input.kind) {
       case 'nudge':
         return { subject: intro, body: (trade ? [
@@ -166,14 +175,14 @@ export function buildDraft(input: DraftInput): Draft {
             ? `${hello} ขออนุญาตติดตามเรื่อง${ours} ที่เคยแนะนำไว้ครับ สนใจให้ผมส่งข้อมูลสินค้าให้ทีมพิจารณาเพิ่มเติมไหมครับ`
             : `${hello} ขออนุญาตติดตามข้อความก่อนหน้าเรื่อง${product} ครับ สนใจให้ผมส่ง${sample}ให้ทีมพิจารณาไหมครับ`,
           `${hello} มีข้อมูลเรื่อง [ข้อมูลใหม่ที่เกี่ยวข้อง] เพิ่มเติมที่น่าจะช่วยให้ทีมพิจารณาว่า${ours} เหมาะกับกลุ่มลูกค้าของคุณไหมครับ สนใจให้ผมส่งให้ดูไหมครับ`,
-          `${hello} ทีมยังสนใจพิจารณา${ours} เป็นตัวเลือกในกลุ่มสินค้าของคุณอยู่ไหมครับ ${later}`,
+          milk ? `${hello} ทีมยังสนใจพิจารณา${ours} เป็นตัวเลือกในกลุ่มสินค้าของคุณอยู่ไหมครับ ${later}` : whichDoubt,
           `${hello} ผมขอพักเรื่อง${ours} ไว้ก่อนนะครับ หากในอนาคตอยากกลับมาพิจารณาสินค้าตัวนี้ ทักผมได้เลยครับ`,
         ] : [
           milk
             ? `${hello} ขออนุญาตติดตามข้อความก่อนหน้าเรื่อง${ours}${app ? ` สำหรับ ${app}` : ''} ครับ สนใจให้ผมส่งข้อมูลสินค้า${app ? 'สำหรับเมนูนี้' : ''}เพิ่มเติมไหมครับ`
             : `${hello} ขออนุญาตติดตามข้อความก่อนหน้าเรื่อง${product}${app ? ` สำหรับ ${app}` : ''} ครับ สนใจให้ผมส่ง${sample}ให้ทีมครัวลองไหมครับ`,
           `${hello} มีข้อมูลเรื่อง [ข้อมูลใหม่ที่เกี่ยวข้อง] ที่น่าจะเกี่ยวข้องกับการใช้${ours}${app ? ` ใน ${app}` : ''} ครับ สนใจให้ผมส่งให้ทีมดูไหมครับ`,
-          `${hello} ทางทีมยังสนใจพิจารณา${ours}${app ? ` สำหรับ ${app}` : ''} อยู่ไหมครับ ${later}`,
+          milk ? `${hello} ทางทีมยังสนใจพิจารณา${ours}${app ? ` สำหรับ ${app}` : ''} อยู่ไหมครับ ${later}` : whichDoubt,
           `${hello} ผมขอพักเรื่อง${ours}${app ? ` สำหรับ ${app}` : ''} ไว้ก่อนนะครับ หากในอนาคตสนใจ${app ? 'นำไปใช้กับเมนูนี้' : ''} ทักผมได้เลยครับ`,
         ])[step - 1] };
       // Written after a month or more of silence: a fresh hello, not a chase.
@@ -217,7 +226,8 @@ export function buildDraft(input: DraftInput): Draft {
       case 'first_order_quote':
         return {
           subject: `${BRAND} first order`,
-          body: `${hello} ดีใจที่${ours} ใช้ได้กับ ${app || '[เมนูที่ทดลอง]'} นะครับ หากทีมจะนำไปใช้ในการผลิตรอบถัดไป สะดวกให้ผมเตรียมใบเสนอราคาสำหรับออเดอร์แรกไหมครับ`,
+          body: milk ? `${hello} ดีใจที่${ours} ใช้ได้กับ ${app || '[เมนูที่ทดลอง]'} นะครับ หากทีมจะนำไปใช้ในการผลิตรอบถัดไป สะดวกให้ผมเตรียมใบเสนอราคาสำหรับออเดอร์แรกไหมครับ`
+            : `${hello} ดีใจที่ลองกับ ${app || '[เมนูที่ทดลอง]'} แล้วออกมาดีครับ รอบหน้าเริ่มที่ [จำนวน] ดีไหมครับ ผมส่งได้วัน [วันส่ง] หรือ [อีกวัน] สะดวกวันไหนครับ`,
         };
       case 'check_in':
         return {
@@ -233,7 +243,9 @@ export function buildDraft(input: DraftInput): Draft {
         }
         return { subject: intro, body: (trade
           ? `${hello} ผมแพทจาก ${BRAND} ครับ เห็นว่าทางบริษัทมีจำหน่าย ${app || '[สินค้าที่จำหน่าย]'} เลยคิดว่า${product} อาจเหมาะกับกลุ่มสินค้าของคุณครับ สนใจรับ${sample}เพื่อพิจารณาไหมครับ`
-          : `${hello} ผมแพทจาก ${BRAND} ครับ เห็นว่าทางร้านมี ${app || '[เมนู]'} เลยคิดว่า${product} อาจน่าลองกับเมนูนี้ครับ สนใจรับ${sample}สำหรับทดลองไหมครับ`)
+          : input.dairyFree
+          ? `${hello} ผมแพทจาก ${BRAND} ครับ เห็นว่าทางร้านมี ${app || '[เมนู]'} เลยคิดว่า${product} อาจน่าลองกับเมนูนี้ครับ สนใจรับ${sample}สำหรับทดลองไหมครับ`
+          : `${hello} ผมแพทจาก ${BRAND} ครับ เราทำ${product} ในไทย เห็น ${app || '[เมนู]'} ของทางร้านแล้วอยากถามครับ มีลูกค้าถามหาแบบไม่มีนมวัวบ้างไหมครับ เนยของเราใช้กับคุกกี้ บราวนี่ และซอสได้ดีครับ ถ้าอยากลอง ผมส่งให้ฟรี 2 ก้อน ก้อนละ 500 กรัมครับ`)
           + `\n\n${PROOF.thai}\n${WHOLESALE_LINK}` };
     }
   }
@@ -246,6 +258,7 @@ export function buildDraft(input: DraftInput): Draft {
   const later = 'or would it be better for me to reconnect at a later time?';
   const forApp = app ? ` for ${app}` : '';
   const inApp = app ? ` in ${app}` : '';
+  const whichDoubt = `${hello} on the ${product}: is it timing, price, or just not something you need? One word is fine, and so is a no.`;
   switch (input.kind) {
     case 'nudge':
       return { subject: intro, body: (trade ? [
@@ -253,14 +266,14 @@ export function buildDraft(input: DraftInput): Draft {
           ? `${hello} following up on the ${ours} I mentioned earlier. Would you like the product details for your team to review?`
           : `${hello} following up on my message about ${product}. Would you like me to send ${theSample} for your team to assess?`,
         `${hello} I have some information on [new relevant information] that may help your team assess whether ${ours} fits your customers. Would you like me to send it over?`,
-        `${hello} is the team still interested in assessing ${ours} for your range, ${later}`,
+        milk ? `${hello} is the team still interested in assessing ${ours} for your range, ${later}` : whichDoubt,
         `${hello} I'll leave the ${ours} discussion here for now. If you'd like to assess it for your range later, you're welcome to message me.`,
       ] : [
         milk
           ? `${hello} following up on my earlier message about ${ours}${forApp}. Would the product details${app ? ' for that recipe' : ''} be useful?`
           : `${hello} following up on my message about ${product}${forApp}. Would you like me to send ${theSample} for your kitchen to try?`,
         `${hello} I have some information on [new relevant information] that may be useful when assessing ${ours}${forApp}. Would you like me to send it over?`,
-        `${hello} would the team still be interested in assessing ${ours}${forApp}, ${later}`,
+        milk ? `${hello} would the team still be interested in assessing ${ours}${forApp}, ${later}` : whichDoubt,
         `${hello} I'll leave the ${ours} discussion here for now. If it becomes relevant${forApp} later, you're welcome to message me.`,
       ])[step - 1] };
     // Written after a month or more of silence: a fresh hello, not a chase.
@@ -303,7 +316,9 @@ export function buildDraft(input: DraftInput): Draft {
     case 'first_order_quote':
       return {
         subject: `${BRAND} first order`,
-        body: `${hello} glad the ${ours} worked for ${app || '[recipe tested]'}. Would you like me to prepare a first-order quote for your next production batch?`,
+        body: milk
+          ? `${hello} glad the ${ours} worked for ${app || '[recipe tested]'}. Would you like me to prepare a first-order quote for your next production batch?`
+          : `${hello} glad the test with ${app || '[recipe tested]'} came out well. Shall we start with [amount] for your next round? I can deliver [day] or [another day]. Which is easier?`,
       };
     case 'check_in':
       return {
@@ -319,7 +334,9 @@ export function buildDraft(input: DraftInput): Draft {
       }
       return { subject: intro, body: (trade
         ? `${hello} Pat from ${BRAND} here. I saw you carry ${app || '[a product they carry]'}. Would a free 2 × 500g sample of our ${product} be useful to assess for your range?`
-        : `${hello} Pat from ${BRAND} here. I saw ${app || '[menu item]'} on your menu. Would a free 2 × 500g sample of our ${product} be useful to test with it?`)
+        : input.dairyFree
+        ? `${hello} Pat from ${BRAND} here. I saw ${app || '[menu item]'} on your menu. Would a free 2 × 500g sample of our ${product} be useful to test with it?`
+        : `${hello} Pat from ${BRAND}. We make ${product} in Thailand. I saw your ${app || '[menu item]'}: do customers ask for a dairy-free version? Ours works well in cookies, brownies and sauces. If you'd like to try it, I'll send 2 free 500 g blocks.`)
         + `\n\n${PROOF.english}\n${WHOLESALE_LINK}` };
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEMPLATE_KINDS, buildDraft, defaultDraftLanguage, defaultTemplateKind, hasBlanks, isTradeAccount, nudgeStep, segmentPainFor } from './message-templates';
+import { TEMPLATE_KINDS, buildDraft, defaultDraftLanguage, defaultTemplateKind, hasBlanks, isDairyFreeAccount, isTradeAccount, nudgeStep, segmentPainFor } from './message-templates';
 
 describe('segmentPainFor', () => {
   it('picks the pain line from the account role', () => {
@@ -16,12 +16,15 @@ describe('segmentPainFor', () => {
 describe('buildDraft', () => {
   const base = { language: 'english' as const, companyName: 'Crumb House', product: 'Butter' };
 
-  it('writes a first approach: their menu item, one sample ask, proof and link', () => {
+  it('writes a first approach: their menu item, one question about their customers, the sample, proof and link', () => {
     const draft = buildDraft({ ...base, kind: 'first_approach', contactName: 'Nok Srisuk', application: 'croissants' });
 
     expect(draft.subject).toBe('VG Saveur x Crumb House');
-    expect(draft.body.startsWith('Hi Nok, Pat from VG Saveur here. I saw croissants on your menu.')).toBe(true);
-    expect(draft.body).toContain('free 2 × 500g sample of our dairy-free butter');
+    expect(draft.body.startsWith('Hi Nok, Pat from VG Saveur. We make dairy-free butter in Thailand. I saw your croissants: do customers ask for a dairy-free version?')).toBe(true);
+    expect(draft.body).toContain("I'll send 2 free 500 g blocks.");
+    // Pat, 2026-12-27: no word on what it does not suit.
+    expect(buildDraft({ ...base, kind: 'first_approach', application: 'brownies' }).body).not.toMatch(/croissant|recommend/);
+    expect(buildDraft({ ...base, kind: 'first_approach', language: 'thai', application: 'บราวนี่' }).body).not.toMatch(/ครัวซองต์|แนะนำ/);
     expect(draft.body).toContain('St. Regis and Le Cordon Bleu Dusit Thani');
     expect(draft.body).toContain('https://vgsaveur.com/pages/wholesale');
     expect(draft.body.match(/\?/g)).toHaveLength(1);
@@ -73,7 +76,8 @@ describe('buildDraft', () => {
     // The second needs a real new fact, left as a blank.
     expect(nudge(2)).toContain('[new relevant information]');
     expect(nudge(2)).not.toMatch(/sample/);
-    expect(nudge(3)).toMatch(/still be interested .* or would it be better for me to reconnect at a later time\?/);
+    expect(nudge(3)).toBe('Hi Crumb House team, on the dairy-free butter: is it timing, price, or just not something you need? One word is fine, and so is a no.');
+    expect(buildDraft({ ...base, kind: 'nudge', language: 'thai', sendCount: 3 }).body).toMatch(/ตอนนี้ติดตรงไหนครับ จังหวะ ราคา หรือยังไม่จำเป็นต้องใช้/);
     expect(nudge(4)).toMatch(/I'll leave the VG Saveur dairy-free butter discussion here for now/);
     expect(nudge(4)).not.toContain('?');
     expect(nudge(9)).toBe(nudge(4));
@@ -126,6 +130,26 @@ describe('buildDraft', () => {
     expect(buildDraft({ ...base, kind: 'first_approach', language: 'thai', trade: true }).body).toContain('[สินค้าที่จำหน่าย]');
   });
 
+  it('never asks a kitchen that is already vegan whether customers want it without dairy', () => {
+    expect(isDairyFreeAccount({ name: 'Crumb House', industry: 'Vegan bakery', tags: [] })).toBe(true);
+    expect(isDairyFreeAccount({ name: 'Crumb House', industry: 'Food & Beverage', tags: ['cafe', 'Plant-based'] })).toBe(true);
+    expect(isDairyFreeAccount({ name: 'Crumb House', industry: 'Bakery', tags: ['cakes'] })).toBe(false);
+    expect(isDairyFreeAccount(undefined)).toBe(false);
+    const first = (language: 'english' | 'thai') => buildDraft({ ...base, kind: 'first_approach', language, application: 'brownies', dairyFree: true }).body;
+    expect(first('english')).toMatch(/^Hi Crumb House team, Pat from VG Saveur here\. I saw brownies on your menu\. Would a free 2 × 500g sample/);
+    expect(first('english')).not.toMatch(/do customers ask/);
+    expect(first('thai')).not.toMatch(/ไม่มีนมวัว/);
+  });
+
+  it('asks for the first order with a size and two days, not for permission to quote', () => {
+    const order = (over: object = {}) => buildDraft({ ...base, kind: 'first_order_quote', contactName: 'Nok', application: 'brownies', ...over }).body;
+    expect(order()).toBe('Hi Nok, glad the test with brownies came out well. Shall we start with [amount] for your next round? I can deliver [day] or [another day]. Which is easier?');
+    expect(order({ language: 'thai' })).toMatch(/แล้วออกมาดีครับ รอบหน้าเริ่มที่ \[จำนวน\] ดีไหมครับ/);
+    expect(hasBlanks(order())).toBe(true);
+    // The new wording is for butter only.
+    expect(order({ product: 'Condensed Milk' })).toMatch(/prepare a first-order quote/);
+  });
+
   it('asks one thing per sample step', () => {
     for (const kind of ['confirm_receipt', 'test_plan', 'test_result'] as const) {
       expect(buildDraft({ ...base, kind, application: 'brioche' }).body.match(/\?/g)).toHaveLength(1);
@@ -138,7 +162,7 @@ describe('buildDraft', () => {
       expect(body.startsWith('สวัสดีครับคุณนก')).toBe(true);
       expect(body).not.toMatch(/Hi |Would |\bthe\b/);
     }
-    expect(buildDraft({ ...base, kind: 'first_approach', language: 'thai' }).body).toContain('ตัวอย่างฟรีขนาด 500 กรัม 2 ก้อน');
+    expect(buildDraft({ ...base, kind: 'first_approach', language: 'thai' }).body).toContain('ผมส่งให้ฟรี 2 ก้อน ก้อนละ 500 กรัมครับ');
   });
 });
 
