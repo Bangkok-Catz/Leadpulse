@@ -70,14 +70,16 @@ export interface TodaysLeads {
   fresh: number;
 }
 
-export const DECIDER = /owner|founder|ceo|director|managing|\bmd\b|\bgm\b|general manager|proprietor|เจ้าของ|ผู้จัดการ/i;
+export const DECIDER = /owner|founder|ceo|director|managing|\bmd\b|\bgm\b|general manager|proprietor|เจ้าของ|ผู้ก่อตั้ง|ผู้จัดการ/i;
 const PRIORITY: Record<string, number> = { high: 0, medium: 1, low: 2 };
 
 /** How a touch on each channel is logged: the chat apps are a message, a phone a call. */
 const ROUTE_TYPE: Record<ChannelKey, MeetingType> = { line: 'dm', instagram: 'dm', whatsapp: 'dm', phone: 'call', email: 'email' };
 
-const firstName = (name: string | null | undefined) => {
-  const n = (name ?? '').trim().replace(/^(khun|คุณ)\s*/i, '');
+/** What to call someone: "Khun May Wong" is May, "คุณแจ็ค" is แจ็ค. A name that only begins like a
+ *  title (Khunakorn, คุณากร) is left whole. */
+export const firstName = (name: string | null | undefined): string | null => {
+  const n = (name ?? '').trim().replace(/^(?:(?:khun|mr|ms|mrs|miss|dr|chef)\.?\s+|(?:คุณ|เชฟ)\s*(?=[ก-ฮเ-ไ]))/i, '');
   return n.split(/\s+/)[0] || null;
 };
 

@@ -6,6 +6,7 @@
 // Drafts are starting points Pat edits and sends himself; nothing here sends anything.
 
 import { classifyCompanyRole, type ClassifiableCompany, type CompanyRole } from './companyRole';
+import { firstName } from './prospecting';
 
 export type TemplateKind =
   | 'first_approach'
@@ -157,7 +158,7 @@ export function nudgeStep(sendCount: number | null | undefined): number {
 const isCondensedMilk = (product: string | null | undefined) => product?.trim().toLowerCase() === 'condensed milk';
 
 export function buildDraft(input: DraftInput): Draft {
-  const first = input.contactName?.trim().split(/\s+/)[0];
+  const first = firstName(input.contactName);
   const company = input.companyName.trim();
   const milk = isCondensedMilk(input.product);
   const app = input.application?.trim();
