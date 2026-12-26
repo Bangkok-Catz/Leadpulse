@@ -965,7 +965,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
                       setError('Could not archive: ' + (err.message || 'Unknown error'));
                     });
                 }}
-                className="px-3 py-2.5 bg-clay-error text-white text-sm font-medium rounded-lg"
+                className="px-3 py-2.5 bg-clay-error-strong text-white text-sm font-medium rounded-lg"
               >
                 Archive
               </button>
@@ -985,9 +985,11 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
           // partial-failure/retry state — closing it here would destroy the very error surface
           // that tells the user half the action saved.
           onSave={async meeting => {
-            await addMeeting(meeting);
+            const saved = await addMeeting(meeting);
             onSaved();
+            return saved;
           }}
+          lockAccount
           deals={[deal]}
           contacts={contacts}
           companies={companies}

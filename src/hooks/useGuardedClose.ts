@@ -10,8 +10,9 @@ import { useToast } from '@/components/ToastProvider';
 
 type FieldElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
+/** A search box finds things; what is typed in it is not something to save. */
 const isField = (el: EventTarget | null): el is FieldElement =>
-  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+  (el instanceof HTMLInputElement && el.type !== 'search') || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
 
 const reading = (el: FieldElement) =>
   el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio') ? String(el.checked) : el.value;

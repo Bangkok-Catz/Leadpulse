@@ -17,7 +17,6 @@ import type { Deal, DealWorkflowAction, Meeting, MeetingType } from '@/types/crm
 import { actionChannel } from './action-channel';
 import { buyerReplyUpdate } from './buyer-reply';
 import { addDaysToDateKey, getWorkflowAction } from './deal-workflow';
-import { SUGGESTED_FOLLOWUP_DAYS } from './followup-suggestion';
 import { buildInteractionWorkflowUpdate } from './interaction-workflow';
 import { buildLaneGateDecision } from './lane-gate';
 import { LANE_PLAYBOOKS } from './lane-playbook';
@@ -43,7 +42,7 @@ export const QUICK: Record<QuickKind, QuickChoice> = {
 };
 
 /** Days to the next follow-up after a message, call, email or visit. */
-export const QUICK_FOLLOWUP_DAYS = SUGGESTED_FOLLOWUP_DAYS;
+export const QUICK_FOLLOWUP_DAYS = 3;
 /** Days to checking a sample arrived: the Sample lane's own playbook. */
 export const SAMPLE_CHECK_DAYS = LANE_PLAYBOOKS.sample?.days ?? 3;
 

@@ -12,7 +12,7 @@ import { PageTransition } from '@/components/motion';
 import { useToast } from '@/components/ToastProvider';
 import * as crm from '@/lib/crm';
 import type { Company } from '@/types/crm';
-import type { AfterLog } from '@/components/game/QuickLog';
+import type { AfterLog } from '@/lib/undo-touch';
 import { useReorderSignals } from '@/hooks/useReorderSignals';
 import { useGrowthItems } from '@/hooks/useGrowthItems';
 import { growthDueThisWeek } from '@/utils/growth';
@@ -237,12 +237,13 @@ export default function TodayPage() {
           setLogDealId(undefined);
           setLogCompanyId(undefined);
         }}
-        onSave={async (meeting) => {
-          await addMeeting(meeting);
-          if (logCompanyId) {
-            await recordCheckIn(logCompanyId, meeting.deal_id ?? null);
-            await refresh();
-          }
+        onSave={addMeeting}
+        afterSave={async (meeting) => {
+          // Only for the account the check-in was opened on: the form can switch to another.
+          if (!logCompanyId || meeting.company_id !== logCompanyId) return null;
+          const after = await recordCheckIn(logCompanyId, meeting.deal_id ?? null);
+          await refresh();
+          return after;
         }}
         deals={deals}
         contacts={contacts}

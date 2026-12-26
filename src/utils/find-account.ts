@@ -1,0 +1,89 @@
+// ─── Find anyone ───
+// Pure. One search over accounts and the people saved at them: by name, by a person's name,
+// or by a phone, email, LINE or Instagram. Thai is matched as written; accents are ignored.
+
+import type { Company, Contact, Deal } from '@/types/crm';
+import { isCompanyRoute } from './contact-identity';
+import { phoneDigits, sameBusiness } from './lead-apply';
+import { openDealsOf } from './touch-form';
+
+export interface Found {
+  /** null only for a person saved without an account */
+  company: Company | null;
+  /** the person the search matched, if it matched a person */
+  person: Contact | null;
+  /** the account's open deal, the one due soonest */
+  deal: Deal | null;
+}
+
+const plain = (value: string | null | undefined) =>
+  (value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').toLowerCase().trim();
+
+const startsAWord = (text: string, query: string) => ` ${text}`.includes(` ${query}`);
+
+function personMatches(contact: Contact, query: string): boolean {
+  if ([contact.name, contact.job_title, contact.email, contact.line, contact.instagram].some(value => plain(value).includes(query.replace(/^@/, '')))) return true;
+  const digits = phoneDigits(query);
+  return digits.length >= 4 && [contact.phone, contact.phone_second, contact.whatsapp].some(value => phoneDigits(value).includes(digits));
+}
+
+export function findAccounts(input: {
+  query: string;
+  companies: readonly Company[];
+  contacts: readonly Contact[];
+  deals: readonly Deal[];
+  limit?: number;
+}): Found[] {
+  const { companies, contacts, deals, limit = 6 } = input;
+  const query = plain(input.query);
+  const found = (company: Company | null, person: Contact | null): Found =>
+    ({ company, person, deal: openDealsOf(company?.id, deals)[0] ?? null });
+  const latestFirst = (a: Company, b: Company) =>
+    (b.last_contact_date ?? '').localeCompare(a.last_contact_date ?? '') || a.name.localeCompare(b.name);
+
+  // Nothing typed: the accounts Pat was last in touch with.
+  if (!query) {
+    return companies.filter(company => company.last_contact_date).sort(latestFirst).slice(0, limit).map(company => found(company, null));
+  }
+
+  const byCompany = new Map<string, Contact[]>();
+  for (const contact of contacts) {
+    if (contact.company_id) byCompany.set(contact.company_id, [...(byCompany.get(contact.company_id) ?? []), contact]);
+  }
+
+  const words = query.split(/\s+/);
+  const ranked: { rank: number; row: Found }[] = [];
+  for (const company of companies) {
+    const name = plain(company.name);
+    const people = byCompany.get(company.id) ?? [];
+    if (name.startsWith(query)) ranked.push({ rank: 0, row: found(company, null) });
+    else if (startsAWord(name, query)) ranked.push({ rank: 1, row: found(company, null) });
+    else if (name.includes(query)) ranked.push({ rank: 2, row: found(company, null) });
+    else {
+      const person = people.find(contact => personMatches(contact, query));
+      if (person) ranked.push({ rank: 3, row: found(company, isCompanyRoute(person) ? null : person) });
+      else if (words.length > 1) {
+        // "crumb nok": each word may come from the account or from someone there.
+        const everything = [name, ...people.map(contact => plain(contact.name))].join(' ');
+        if (words.every(word => everything.includes(word))) {
+          ranked.push({ rank: 4, row: found(company, people.find(contact => !isCompanyRoute(contact) && words.some(word => plain(contact.name).includes(word))) ?? null) });
+        }
+      }
+    }
+  }
+  for (const contact of contacts) {
+    if (!contact.company_id && personMatches(contact, query)) ranked.push({ rank: 3, row: found(null, contact) });
+  }
+
+  return ranked
+    .sort((a, b) => a.rank - b.rank
+      || Number(Boolean(b.row.deal)) - Number(Boolean(a.row.deal))
+      || (a.row.company && b.row.company ? latestFirst(a.row.company, b.row.company) : Number(Boolean(b.row.company)) - Number(Boolean(a.row.company))))
+    .slice(0, limit)
+    .map(entry => entry.row);
+}
+
+/** True when what was typed could be a new account: two letters or more, and no account by that name. */
+export function canAdd(query: string, companies: readonly Company[]): boolean {
+  return query.trim().length >= 2 && !companies.some(company => sameBusiness(company.name, query.trim()) || plain(company.name) === plain(query));
+}

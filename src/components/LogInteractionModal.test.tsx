@@ -1,805 +1,328 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { Deal } from '@/types/crm';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import type { Company, Contact, Deal } from '@/types/crm';
 
 const crmMocks = vi.hoisted(() => ({
-  updateDeal: vi.fn(),
+  updateDeal: vi.fn(async () => ({})),
   updateDealIfUnchanged: vi.fn(),
+  updateCompany: vi.fn(async () => ({})),
+  updateContact: vi.fn(async () => ({})),
+  softDelete: vi.fn(async () => {}),
 }));
-const refresh = vi.fn();
-const logActivity = vi.fn();
+const context = vi.hoisted(() => ({ refresh: vi.fn(async () => {}), logActivity: vi.fn(() => 'activity-1'), undoActivity: vi.fn(async () => true) }));
+const addToast = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/crm', () => crmMocks);
-vi.mock('@/components/CrmProvider', () => ({
-  useCrm: () => ({ refresh, logActivity }),
-}));
+vi.mock('@/components/CrmProvider', () => ({ useCrm: () => context }));
+vi.mock('@/components/ToastProvider', () => ({ useToast: () => ({ addToast }) }));
 
 import LogInteractionModal from './LogInteractionModal';
 import { localDateKey } from '@/utils/deal-board';
 import { addDaysToDateKey } from '@/utils/deal-workflow';
-import { LANE_PLAYBOOKS } from '@/utils/lane-playbook';
-
-const deal: Deal = {
-  id: 'deal-1',
-  title: 'Butter · Alice Bakery',
-  stage: 'research',
-  product: 'Butter',
-  client: 'Alice Bakery',
-  company_id: null,
-  contact_ids: [],
-  value: null,
-  priority: 'medium',
-  next_action: 'Send intro email',
-  followup_date: null,
-  last_outcome: null,
-  nudge_count: 0,
-  workflow_action: 'outreach',
-  nudge_stage: null,
-  sample_status: null,
-  created_at: '2026-08-01T00:00:00Z',
-  updated_at: '2026-08-25T10:00:00Z',
-};
-
-describe('LogInteractionModal save recovery', () => {
-  beforeEach(() => {
-    crmMocks.updateDeal.mockReset();
-    crmMocks.updateDealIfUnchanged.mockReset();
-    refresh.mockReset().mockResolvedValue(undefined);
-    logActivity.mockReset();
-  });
-
-  afterEach(cleanup);
-
-  it('keeps the current lane by default and does not write the deal', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    expect(screen.getByRole('radio', { name: /Keep current/i }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.change(screen.getByLabelText('What happened'), {
-      target: { value: 'Sent outbound email, no reply yet' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledTimes(1);
-    expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
-  });
-
-  it('prompts for a follow-up on a deal with none, and writes a date only when the prompt is taken', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    crmMocks.updateDealIfUnchanged.mockResolvedValue(undefined);
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[{ ...deal, followup_date: null }]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Set +3 days' }));
-    // Taken: the prompt goes away and the +3 days date is selected.
-    expect(screen.queryByRole('button', { name: 'Set +3 days' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('What happened'), { target: { value: 'Sent outbound email' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    const [, , updates] = crmMocks.updateDealIfUnchanged.mock.calls[0];
-    expect(updates.followup_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  });
-
-  it('preserves the form and shows an error when the interaction write fails', async () => {
-    const onSave = vi.fn().mockRejectedValue(new Error('interaction write failed'));
-    const onClose = vi.fn();
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    const description = screen.getByLabelText('What happened') as HTMLTextAreaElement;
-    fireEvent.change(description, { target: { value: 'Call notes that must survive' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    expect((await screen.findByRole('alert')).textContent).toMatch(/interaction write failed/i);
-    expect(description.value).toBe('Call notes that must survive');
-    expect(onClose).not.toHaveBeenCalled();
-    expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
-  });
-
-  it('retries only a version-checked deal update after the interaction already saved', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    crmMocks.updateDeal
-      .mockRejectedValueOnce(new Error('write failed'))
-      .mockResolvedValueOnce({ ...deal, workflow_action: 'reply' });
-    crmMocks.updateDealIfUnchanged
-      .mockRejectedValueOnce(new Error('write failed'))
-      .mockResolvedValueOnce({ ...deal, workflow_action: 'reply' });
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText('What happened'), {
-      target: { value: 'Alice asked for pricing' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    expect((await screen.findByRole('alert')).textContent).toMatch(/deal update was not confirmed/i);
-    expect(onSave).toHaveBeenCalledTimes(1);
-    expect(onClose).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Retry deal update' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledTimes(1);
-    expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledTimes(2);
-    expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledWith(
-      deal.id,
-      deal.updated_at,
-      expect.objectContaining({ workflow_action: 'reply', stage: 'contacted' }),
-    );
-    expect(crmMocks.updateDeal).not.toHaveBeenCalled();
-  });
-
-  it('lets an outreach with no reply enter Waiting on reply — no fabricated outcome', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    crmMocks.updateDealIfUnchanged.mockResolvedValue({ ...deal, workflow_action: 'reply' });
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText('What happened'), {
-      target: { value: 'Sent follow-up email, no reply yet' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ direction: 'outbound', outcome: null, deal_id: deal.id })
-    );
-    expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledWith(
-      deal.id,
-      deal.updated_at,
-      expect.objectContaining({ workflow_action: 'reply', stage: 'contacted' })
-    );
-    expect(crmMocks.updateDealIfUnchanged.mock.calls[0][2].last_outcome).toMatch(/waiting on reply/);
-  });
-
-  it('records a client reply as inbound and keeps the lane when the user chooses to', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText('What happened'), {
-      target: { value: 'Alice asked for pricing' },
-    });
-    fireEvent.click(screen.getByRole('radio', { name: /They replied/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ direction: 'inbound', outcome: null }));
-    // Keeping the current lane is still a no-write: the event does not move the journey.
-    expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
-  });
-
-  it('offers the exact-words box only for a client reply', () => {
-    render(
-      <LogInteractionModal isOpen onClose={vi.fn()} onSave={vi.fn()} deals={[deal]} contacts={[]} companies={[]} selectedDealId={deal.id} />
-    );
-    expect(screen.queryByLabelText('Their exact words')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: /They replied/i }));
-    expect(screen.getByLabelText('Their exact words')).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /Note/i }));
-    expect(screen.queryByLabelText('Their exact words')).toBeNull();
-  });
-
-  it('saves the pasted words to buyer_reply without moving the lane, with an undo snapshot', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    crmMocks.updateDealIfUnchanged.mockResolvedValue({ ...deal, buyer_reply: 'Please quote 20 kg.' });
-    render(
-      <LogInteractionModal isOpen onClose={onClose} onSave={onSave} deals={[deal]} contacts={[]} companies={[]} selectedDealId={deal.id} />
-    );
-
-    fireEvent.click(screen.getByRole('radio', { name: /They replied/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add my own note' }));
-    fireEvent.change(screen.getByLabelText('What happened'), { target: { value: 'Alice asked for a quote' } });
-    fireEvent.change(screen.getByLabelText('Their exact words'), { target: { value: '  Please quote 20 kg.  ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledWith(deal.id, deal.updated_at, { buyer_reply: 'Please quote 20 kg.' });
-    // The words stay out of the interaction row: the summary is the rep's, the reply is the buyer's.
-    expect(JSON.stringify(onSave.mock.calls[0][0])).not.toContain('Please quote 20 kg.');
-    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
-      label: 'Buyer reply recorded',
-      undoPayload: expect.objectContaining({ buyer_reply: null }),
-    }));
-  });
-
-  it('clears an out-of-date saved reply when a new reply is logged without words, and says so first', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    const withReply = { ...deal, buyer_reply: 'Old reply from August' };
-    crmMocks.updateDealIfUnchanged.mockResolvedValue({ ...withReply, buyer_reply: null });
-    render(
-      <LogInteractionModal isOpen onClose={onClose} onSave={onSave} deals={[withReply]} contacts={[]} companies={[]} selectedDealId={deal.id} />
-    );
-
-    fireEvent.click(screen.getByRole('radio', { name: /They replied/i }));
-    expect(screen.getByText(/older saved reply is cleared/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledWith(deal.id, deal.updated_at, { buyer_reply: null });
-    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
-      undoPayload: expect.objectContaining({ buyer_reply: 'Old reply from August' }),
-    }));
-  });
-
-  it('"Paste reply" opens on They replied with the exact-words box first and focused', () => {
-    render(
-      <LogInteractionModal isOpen onClose={vi.fn()} onSave={vi.fn()} deals={[deal]} contacts={[]} companies={[]}
-        selectedDealId={deal.id} initialKind="customer_response" pasteReplyFirst />
-    );
-    expect(screen.getByRole('radio', { name: /They replied/i }).getAttribute('aria-checked')).toBe('true');
-    const words = screen.getByLabelText('Their exact words');
-    expect(document.activeElement).toBe(words);
-    expect(screen.getByText('Their reply')).toBeTruthy();
-    // Pat's own summary stays out of the way until he asks for it, and then comes after the words.
-    expect(screen.queryByLabelText('What happened')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add my own note' }));
-    const notes = screen.getByLabelText('What happened');
-    expect(words.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(notes.getAttribute('placeholder')).toBe('Your summary (optional)');
-  });
-
-  it('keeps a reply to three ways it can arrive and no "None" follow-up chip', () => {
-    render(
-      <LogInteractionModal isOpen onClose={vi.fn()} onSave={vi.fn()} deals={[deal]} contacts={[]} companies={[]} selectedDealId={deal.id} />
-    );
-    fireEvent.click(screen.getByRole('radio', { name: 'Meeting' }));
-    expect(screen.getByRole('radio', { name: 'None' })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('radio', { name: /They replied/i }));
-    expect(screen.queryByRole('radio', { name: 'Meeting' })).toBeNull();
-    expect(screen.getByRole('radio', { name: 'DM' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByRole('radio', { name: 'None' })).toBeNull();
-    expect(screen.queryByText(/Laya/)).toBeNull();
-  });
-
-  it('saves pasted words from "Paste reply" with no summary typed', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    crmMocks.updateDealIfUnchanged.mockResolvedValue({ ...deal, buyer_reply: 'Please quote 20 kg.' });
-    render(
-      <LogInteractionModal isOpen onClose={onClose} onSave={onSave} deals={[deal]} contacts={[]} companies={[]}
-        selectedDealId={deal.id} initialKind="customer_response" pasteReplyFirst />
-    );
-    fireEvent.change(screen.getByLabelText('Their exact words'), { target: { value: 'Please quote 20 kg.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ direction: 'inbound', description: 'They replied by phone' }));
-    expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledWith(deal.id, deal.updated_at, { buyer_reply: 'Please quote 20 kg.' });
-  });
-
-  it('resets to a plain log when re-opened for another deal without "Paste reply"', () => {
-    const other = { ...deal, id: 'deal-2', client: 'Bravo Cafe' };
-    const props = { isOpen: true, onClose: vi.fn(), onSave: vi.fn(), deals: [deal, other], contacts: [], companies: [] };
-    const { rerender } = render(<LogInteractionModal {...props} selectedDealId={deal.id} initialKind="customer_response" pasteReplyFirst />);
-    expect(screen.getByRole('radio', { name: /They replied/i }).getAttribute('aria-checked')).toBe('true');
-    rerender(<LogInteractionModal {...props} selectedDealId={other.id} />);
-    expect(screen.getByRole('radio', { name: /I reached out/i }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.queryByLabelText('Their exact words')).toBeNull();
-  });
-
-  it('does not ask how it went', () => {
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={vi.fn()}
-        onSave={vi.fn()}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    expect(screen.queryByRole('group', { name: 'Outcome' })).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: /They replied/i }));
-    expect(screen.queryByRole('group', { name: 'Outcome' })).toBeNull();
-  });
-
-  it('accepts a client reply with the sentiment left blank', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText('What happened'), {
-      target: { value: 'They replied without detail' },
-    });
-    fireEvent.click(screen.getByRole('radio', { name: /They replied/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ direction: 'inbound', outcome: null }));
-  });
-
-  it('records an internal note as internal and offers it no journey move', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Note' }));
-    expect(screen.queryByRole('radiogroup', { name: /Deal stage/i })).toBeNull();
-    expect(screen.queryByRole('radiogroup', { name: 'Channel' })).toBeNull();
-    fireEvent.change(screen.getByLabelText('What happened'), {
-      target: { value: 'Internal pricing reminder' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ direction: 'internal', type: 'note' }));
-    expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
-  });
-
-  describe('deal schedule', () => {
-    const scheduledDeal: Deal = { ...deal, followup_date: '2026-09-15', next_action: 'Follow up on the offer' };
-
-    const renderModal = (props: Partial<React.ComponentProps<typeof LogInteractionModal>> = {}) => {
-      const onSave = vi.fn().mockResolvedValue(undefined);
-      const onClose = vi.fn();
-      render(
-        <LogInteractionModal
-          isOpen
-          onClose={onClose}
-          onSave={onSave}
-          deals={[scheduledDeal]}
-          contacts={[]}
-          companies={[]}
-          selectedDealId={scheduledDeal.id}
-          {...props}
-        />
-      );
-      return { onSave, onClose };
-    };
-
-    it('shows the deal\'s current follow-up and keeps it by default', () => {
-      renderModal();
-
-      expect(screen.getByText(/Next follow-up · now 15 Sept?$/)).toBeTruthy();
-      expect(screen.getByRole('radio', { name: 'Keep' }).getAttribute('aria-checked')).toBe('true');
-    });
-
-    it('writes the schedule into the SAME update as the lane move', async () => {
-      const { onSave, onClose } = renderModal();
-      crmMocks.updateDealIfUnchanged.mockResolvedValue({ ...scheduledDeal, workflow_action: 'reply' });
-
-      fireEvent.change(screen.getByLabelText('What happened'), {
-        target: { value: 'Sent follow-up email, no reply yet' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-      fireEvent.click(screen.getByRole('radio', { name: 'Pick date' }));
-      fireEvent.change(screen.getByLabelText(/Next follow-up date/i), { target: { value: '2099-09-22' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(onSave).toHaveBeenCalledTimes(1);
-      expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledTimes(1);
-      expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledWith(
-        scheduledDeal.id,
-        scheduledDeal.updated_at,
-        expect.objectContaining({ workflow_action: 'reply', followup_date: '2099-09-22' })
-      );
-    });
-
-    it('leaves the deal schedule alone and records no date when Keep is chosen', async () => {
-      const { onSave, onClose } = renderModal();
-
-      fireEvent.change(screen.getByLabelText('What happened'), {
-        target: { value: 'Called about the trial' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ followup_date: null }));
-      expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
-    });
-
-    it('sets the deal\'s follow-up from a quick option in one version-checked write', async () => {
-      const { onSave, onClose } = renderModal();
-      crmMocks.updateDealIfUnchanged.mockResolvedValue(scheduledDeal);
-
-      fireEvent.click(screen.getByRole('radio', { name: /^\+1 week/ }));
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      const [, , updates] = crmMocks.updateDealIfUnchanged.mock.calls[0];
-      expect(updates).toEqual({ followup_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ followup_date: updates.followup_date }));
-    });
-
-    it('clears the schedule only when the user explicitly asks', async () => {
-      const { onClose } = renderModal();
-      crmMocks.updateDealIfUnchanged.mockResolvedValue({ ...scheduledDeal, followup_date: null });
-
-      fireEvent.change(screen.getByLabelText('What happened'), {
-        target: { value: 'No longer chasing this' },
-      });
-      fireEvent.click(screen.getByRole('radio', { name: 'None' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledWith(
-        scheduledDeal.id,
-        scheduledDeal.updated_at,
-        { followup_date: null }
-      );
-    });
-
-    it('keeps a partial failure visible and retries the schedule with the same payload', async () => {
-      const { onSave, onClose } = renderModal();
-      crmMocks.updateDealIfUnchanged
-        .mockRejectedValueOnce(new Error('write failed'))
-        .mockResolvedValueOnce({ ...scheduledDeal, followup_date: '2099-09-22' });
-
-      fireEvent.change(screen.getByLabelText('What happened'), {
-        target: { value: 'Confirm the sampling slot' },
-      });
-      fireEvent.click(screen.getByRole('radio', { name: 'Pick date' }));
-      fireEvent.change(screen.getByLabelText(/Next follow-up date/i), { target: { value: '2099-09-22' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-      expect((await screen.findByRole('alert')).textContent).toMatch(/deal update was not confirmed/i);
-      // Half the action saved: the interaction went in once, the deal did not.
-      expect(onSave).toHaveBeenCalledTimes(1);
-      expect(onClose).not.toHaveBeenCalled();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Retry deal update' }));
-
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(onSave).toHaveBeenCalledTimes(1);
-      expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledTimes(2);
-      expect(crmMocks.updateDealIfUnchanged.mock.calls[1][2]).toEqual({ followup_date: '2099-09-22' });
-    });
-
-    it('never schedules a deal from an unlinked note', async () => {
-      const onSave = vi.fn().mockResolvedValue(undefined);
-      const onClose = vi.fn();
-
-      render(
-        <LogInteractionModal
-          isOpen
-          onClose={onClose}
-          onSave={onSave}
-          deals={[scheduledDeal]}
-          contacts={[]}
-          companies={[]}
-        />
-      );
-
-      fireEvent.change(screen.getByLabelText('What happened'), {
-        target: { value: 'Note with no linked deal' },
-      });
-      fireEvent.click(screen.getByRole('radio', { name: 'Pick date' }));
-      fireEvent.change(screen.getByLabelText(/Next follow-up date/i), { target: { value: '2099-09-22' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ deal_id: null, followup_date: '2099-09-22' }));
-      expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
-    });
-  });
+import { formatScheduleDate } from '@/utils/deal-schedule';
+
+const today = localDateKey();
+const inDays = (days: number) => addDaysToDateKey(today, days);
+const pageName = (key: string) => formatScheduleDate(key).replace(/^0/, '').replace(/ \d{4}$/, '');
+
+const deal = {
+  id: 'deal-1', title: 'Butter · Alice Bakery', stage: 'contacted', product: 'Butter', client: 'Alice Bakery', company_id: 'company-1',
+  contact_ids: [], value: null, priority: 'medium', next_action: 'Send intro email', followup_date: null, last_outcome: null,
+  nudge_count: 0, workflow_action: 'reply', nudge_stage: null, sample_status: null,
+  created_at: '2026-08-01T00:00:00Z', updated_at: '2026-08-25T10:00:00Z',
+} as unknown as Deal;
+const company = { id: 'company-1', name: 'Alice Bakery', last_contact_date: '2026-08-20' } as Company;
+const other = { id: 'company-2', name: 'Second Test Cafe', last_contact_date: '2026-08-22' } as Company;
+const alice = { id: 'contact-1', name: 'Alice Example', company_id: 'company-1', identity_quality: 'named', last_contacted_date: '2026-08-20' } as Contact;
+
+type Props = ComponentProps<typeof LogInteractionModal>;
+function open(props: Partial<Props> = {}) {
+  const onSave = vi.fn(async () => ({ id: 'meeting-1' })) as unknown as ReturnType<typeof vi.fn> & Props['onSave'];
+  const onClose = vi.fn();
+  const all: Props = { isOpen: true, onClose, onSave, deals: [deal], contacts: [alice], companies: [company, other], selectedDealId: deal.id, ...props };
+  const view = render(<LogInteractionModal {...all} />);
+  return { onSave: all.onSave as unknown as ReturnType<typeof vi.fn>, onClose, rerender: (next: Partial<Props>) => view.rerender(<LogInteractionModal {...all} {...next} />) };
+}
+const tap = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const pressed = (name: string | RegExp) => screen.getByRole('button', { name }).getAttribute('aria-pressed') === 'true';
+const patch = () => crmMocks.updateDealIfUnchanged.mock.calls[0]?.[2] as Partial<Deal>;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  crmMocks.updateDealIfUnchanged.mockReset().mockResolvedValue({});
 });
+afterEach(cleanup);
 
-describe('LogInteractionModal next action continuation', () => {
-  beforeEach(() => {
-    crmMocks.updateDeal.mockReset();
-    crmMocks.updateDealIfUnchanged.mockReset().mockResolvedValue(deal);
-    refresh.mockReset().mockResolvedValue(undefined);
-    logActivity.mockReset();
-  });
+describe('one tap on Log', () => {
+  it('opens ready: DM, the likely person and +3 days are picked', async () => {
+    const { onSave, onClose } = open();
+    expect(pressed('DM')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Alice Bakery, Alice Example. Change' })).toBeTruthy();
+    expect(pressed(pageName(inDays(3)))).toBe(true);
 
-  afterEach(cleanup);
-
-  it('writes a typed next action in the same version-checked deal update', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    expect(screen.getByPlaceholderText('Keep: Send intro email')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('What happened'), {
-      target: { value: 'Called, chef asked for pricing' },
+    tap('Log');
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      description: 'Messaged', type: 'dm', direction: 'outbound', date: today, deal_id: 'deal-1', company_id: 'company-1', contact_ids: ['contact-1'], followup_date: inDays(3),
     });
-    fireEvent.change(screen.getByLabelText('Next action on this deal'), {
-      target: { value: 'Send pricing sheet' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledTimes(1);
-    expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledTimes(1);
-    const [dealId, expectedAt, updates] = crmMocks.updateDealIfUnchanged.mock.calls[0];
-    expect(dealId).toBe(deal.id);
-    expect(expectedAt).toBe(deal.updated_at);
-    expect(updates).toEqual({ next_action: 'Send pricing sheet' });
+    expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledExactlyOnceWith('deal-1', deal.updated_at, { followup_date: inDays(3) });
   });
 
-  it('never writes the next action when the field is untouched or unchanged', async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-
-    fireEvent.change(screen.getByLabelText('What happened'), {
-      target: { value: 'Called, no answer' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    // Same text as the current next action, just padded — a no-op, not a write.
-    fireEvent.change(screen.getByLabelText('Next action on this deal'), {
-      target: { value: '  Send intro email  ' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledTimes(1);
-    expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
-  });
-});
-
-describe('LogInteractionModal lane playbooks', () => {
-  beforeEach(() => {
-    crmMocks.updateDealIfUnchanged.mockReset().mockResolvedValue(deal);
-    refresh.mockReset().mockResolvedValue(undefined);
-    logActivity.mockReset();
+  it('shows six drawings with one word each, and asks nothing about how it went', () => {
+    open();
+    const tiles = within(screen.getByRole('group', { name: 'What happened' })).getAllByRole('button');
+    expect(tiles.map(tile => tile.textContent)).toEqual(['DM', 'Call', 'Visit', 'Email', 'Sample', 'Reply']);
+    expect(screen.queryByText(/outcome|how did it go/i)).toBeNull();
   });
 
-  afterEach(cleanup);
-
-  const renderFor = (target: Deal) => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    render(
-      <LogInteractionModal isOpen onClose={onClose} onSave={onSave} deals={[target]} contacts={[]} companies={[]} selectedDealId={target.id} />
-    );
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    return { onSave, onClose };
-  };
-  const nextActionField = () => screen.getByLabelText('Next action on this deal') as HTMLInputElement;
-
-  it('fills the lane\'s date and next action on a deal with no date, and saves them with the move', async () => {
-    const { onClose } = renderFor({ ...deal, followup_date: null });
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-
-    const expected = addDaysToDateKey(localDateKey(), LANE_PLAYBOOKS.reply!.days);
-    expect((screen.getByLabelText('Next follow-up date') as HTMLInputElement).value).toBe(expected);
-    expect(screen.getByText(/\+2 days · Waiting on reply default/)).toBeTruthy();
-    expect(nextActionField().value).toBe(LANE_PLAYBOOKS.reply!.nextAction);
-    // A date is chosen, so the "no follow-up date" prompt is gone.
-    expect(screen.queryByRole('button', { name: /^Set \+3 days$/ })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    const [, , updates] = crmMocks.updateDealIfUnchanged.mock.calls[0];
-    expect(updates).toMatchObject({ workflow_action: 'reply', followup_date: expected, next_action: LANE_PLAYBOOKS.reply!.nextAction });
+  it('saves once on a double tap', async () => {
+    let release: (value: { id: string }) => void = () => {};
+    const { onSave, onClose } = open({ onSave: vi.fn(() => new Promise<never>(resolve => { release = resolve as never; })) });
+    const button = screen.getByRole('button', { name: 'Log' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    release({ id: 'meeting-1' });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onSave).toHaveBeenCalledOnce();
   });
 
-  it('keeps a follow-up date already on the deal', async () => {
-    const { onClose } = renderFor({ ...deal, followup_date: '2099-01-15' });
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-
-    expect(screen.getByRole('radio', { name: 'Keep' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    const [, , updates] = crmMocks.updateDealIfUnchanged.mock.calls[0];
-    expect('followup_date' in updates).toBe(false);
-    expect(updates.next_action).toBe(LANE_PLAYBOOKS.reply!.nextAction);
+  it('moves a first message to Waiting on reply', async () => {
+    open({ deals: [{ ...deal, workflow_action: 'outreach', stage: 'research' }] });
+    tap('Log');
+    await waitFor(() => expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalled());
+    expect(patch()).toMatchObject({ workflow_action: 'reply', followup_date: inDays(3) });
   });
 
-  it('starts a Follow-up move from the deal\'s own date rather than the default', () => {
-    renderFor({ ...deal, followup_date: '2099-01-15' });
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and set a follow-up date/i }));
-    expect((screen.getByLabelText('Next follow-up date') as HTMLInputElement).value).toBe('2099-01-15');
-    expect(nextActionField().value).toBe(LANE_PLAYBOOKS.reschedule!.nextAction);
-  });
-
-  it('takes the defaults back out when the deal stays in its lane', async () => {
-    const { onClose } = renderFor({ ...deal, followup_date: null });
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-    fireEvent.click(screen.getByRole('radio', { name: /Keep current/i }));
-
-    expect(nextActionField().value).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
-  });
-
-  it('never replaces what Pat typed or picked', () => {
-    renderFor({ ...deal, followup_date: null });
-    fireEvent.change(nextActionField(), { target: { value: 'Call the chef on Monday' } });
-    fireEvent.click(screen.getByRole('radio', { name: /^\+1 week/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-
-    expect(nextActionField().value).toBe('Call the chef on Monday');
-    expect(screen.getByRole('radio', { name: /^\+1 week/ }).getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('lets Pat clear the filled next action, which then keeps the deal\'s own', async () => {
-    const { onClose } = renderFor({ ...deal, followup_date: null });
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-    fireEvent.change(nextActionField(), { target: { value: '' } });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    const [, , updates] = crmMocks.updateDealIfUnchanged.mock.calls[0];
-    expect('next_action' in updates).toBe(false);
-  });
-});
-
-describe('LogInteractionModal quick logging', () => {
-  beforeEach(() => {
-    crmMocks.updateDealIfUnchanged.mockReset();
-    refresh.mockReset().mockResolvedValue(undefined);
-    logActivity.mockReset();
-  });
-
-  afterEach(cleanup);
-
-  const renderQuick = () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    render(
-      <LogInteractionModal
-        isOpen
-        onClose={onClose}
-        onSave={onSave}
-        deals={[deal]}
-        contacts={[]}
-        companies={[]}
-        selectedDealId={deal.id}
-      />
-    );
-    return { onSave, onClose };
-  };
-
-  it('saves with nothing typed, titled from the channel', async () => {
-    const { onSave, onClose } = renderQuick();
-
-    fireEvent.click(screen.getByRole('radio', { name: 'Email' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ description: 'Sent an email', summary: null, type: 'email' }));
-  });
-
-  it('uses the first line as the title and the rest as notes', async () => {
-    const { onSave, onClose } = renderQuick();
-
-    fireEvent.change(screen.getByLabelText('What happened'), {
-      target: { value: 'Chef liked the sample\nWants 5 kg trial next month\nCall back Tuesday' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
-      description: 'Chef liked the sample',
-      summary: 'Wants 5 kg trial next month\nCall back Tuesday',
-    }));
+  it('marks a sample as sent', async () => {
+    const { onSave } = open();
+    tap('Sample');
+    tap('Log');
+    await waitFor(() => expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'sample_sent', description: 'Sample sent' });
+    expect(patch()).toMatchObject({ workflow_action: 'sample', sample_status: 'sent', followup_date: inDays(3) });
   });
 
   it('saves on Cmd/Ctrl+Enter', async () => {
-    const { onSave, onClose } = renderQuick();
+    const { onSave } = open();
+    tap('Note');
+    fireEvent.keyDown(screen.getByLabelText('Note'), { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+  });
 
-    fireEvent.keyDown(screen.getByLabelText('What happened'), { key: 'Enter', metaKey: true });
+  it('opens on what was just sent, with its note', () => {
+    open({ initialChannel: 'email', initialNotes: 'First outreach message sent' });
+    expect(pressed('Email')).toBe(true);
+    expect((screen.getByLabelText('Note') as HTMLTextAreaElement).value).toBe('First outreach message sent');
+  });
+});
 
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledTimes(1);
+describe('a reply', () => {
+  it('opens a box for their exact words and saves them, leaving the date alone', async () => {
+    const { onSave } = open({ deals: [{ ...deal, followup_date: '2026-08-28' }] });
+    expect(screen.queryByLabelText('Their exact words')).toBeNull();
+    tap('Reply');
+    expect(document.activeElement).toBe(screen.getByLabelText('Their exact words'));
+    expect(pressed('Keep 28 Aug')).toBe(true);
+    fireEvent.change(screen.getByLabelText('Their exact words'), { target: { value: '  Please quote 20 kg.  ' } });
+    tap('Log');
+    await waitFor(() => expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ direction: 'inbound' });
+    expect(patch()).toEqual({ buyer_reply: 'Please quote 20 kg.' });
+    expect(context.logActivity).toHaveBeenCalledWith(expect.objectContaining({ undoPayload: { buyer_reply: null } }));
+  });
+
+  it('says that leaving it empty clears the older reply', () => {
+    open({ deals: [{ ...deal, buyer_reply: 'older words' }] });
+    tap('Reply');
+    expect(screen.getByPlaceholderText(/left empty, the last one is cleared/i)).toBeTruthy();
+  });
+});
+
+describe('the next date', () => {
+  it('keeps a later date already agreed', async () => {
+    const { onSave } = open({ deals: [{ ...deal, followup_date: '2099-01-15' }] });
+    expect(pressed('Keep 15 Jan')).toBe(true);
+    tap('Log');
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
+  });
+
+  it('takes a picked date, which then shows on its page', async () => {
+    open();
+    tap('Pick a date');
+    fireEvent.change(screen.getByLabelText('Next follow-up date'), { target: { value: '2099-09-22' } });
+    expect(pressed('Pick a date, now 22 Sept')).toBe(true);
+    tap('Log');
+    await waitFor(() => expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalled());
+    expect(patch()).toEqual({ followup_date: '2099-09-22' });
+  });
+
+  it('clears the date only on None', async () => {
+    open({ deals: [{ ...deal, followup_date: '2099-01-15' }] });
+    tap('No follow-up date');
+    tap('Log');
+    await waitFor(() => expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalled());
+    expect(patch()).toEqual({ followup_date: null });
+  });
+
+  it('keeps Pat\'s pick when the drawing changes', () => {
+    open();
+    tap(pageName(inDays(7)));
+    tap('Reply');
+    expect(pressed(pageName(inDays(7)))).toBe(true);
+  });
+
+  it('shows no dates when there is no deal to put one on', async () => {
+    const { onSave } = open({ deals: [], selectedDealId: undefined, initialCompanyId: 'company-1' });
+    expect(screen.queryByRole('group', { name: 'Next follow-up' })).toBeNull();
+    tap('Log');
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ company_id: 'company-1', deal_id: null, followup_date: null });
+  });
+});
+
+describe('who it was with', () => {
+  it('finds the open deal by itself when opened from an account', async () => {
+    const { onSave } = open({ selectedDealId: undefined, initialCompanyId: 'company-1' });
+    tap('Log');
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ deal_id: 'deal-1' });
+  });
+
+  it('starts with a search when opened for no one, then goes straight to Log', async () => {
+    const { onSave } = open({ selectedDealId: undefined });
+    fireEvent.change(screen.getByLabelText('Name, phone or email'), { target: { value: 'second' } });
+    fireEvent.keyDown(screen.getByLabelText('Name, phone or email'), { key: 'Enter' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Log' })));
+    tap('Log');
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ company_id: 'company-2', deal_id: null, contact_ids: [] });
+  });
+
+  it('drops the person when Pat says no one', async () => {
+    const { onSave } = open();
+    tap(/Change$/);
+    tap('No one');
+    tap('Log');
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ contact_ids: [] });
+  });
+
+  it('on an account\'s own page, changes the person but not the account', () => {
+    open({ lockAccount: true });
+    tap(/Change$/);
+    expect(screen.getByRole('button', { name: 'Alice Example' })).toBeTruthy();
+    expect(screen.queryByLabelText('Name, phone or email')).toBeNull();
+  });
+
+  it('lets Pat choose between two open deals', async () => {
+    const second = { ...deal, id: 'deal-2', product: 'Condensed milk', workflow_action: 'sample' } as Deal;
+    const { onSave } = open({ selectedDealId: undefined, initialCompanyId: 'company-1', deals: [deal, second] });
+    tap('Condensed milk · Sample');
+    tap('Log');
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ deal_id: 'deal-2', product: 'Condensed milk' });
+  });
+});
+
+describe('More', () => {
+  it('holds the day, the stage and the next step, closed until asked for', async () => {
+    const { onSave } = open();
+    expect(screen.queryByRole('button', { name: 'Yesterday' })).toBeNull();
+    tap('More');
+    tap('Yesterday');
+    tap('Follow-up');
+    expect((screen.getByLabelText('Next step') as HTMLInputElement).value).toBe('Check in on next steps');
+    expect(screen.queryByRole('button', { name: 'No follow-up date' })).toBeNull();
+    tap('Log');
+    await waitFor(() => expect(crmMocks.updateDealIfUnchanged).toHaveBeenCalledOnce());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ date: inDays(-1) });
+    expect(patch()).toMatchObject({ workflow_action: 'reschedule', followup_date: inDays(14), next_action: 'Check in on next steps' });
+  });
+
+  it('never replaces a next step Pat typed', () => {
+    open();
+    tap('More');
+    fireEvent.change(screen.getByLabelText('Next step'), { target: { value: 'My own step' } });
+    tap('Follow-up');
+    expect((screen.getByLabelText('Next step') as HTMLInputElement).value).toBe('My own step');
+  });
+
+  it('drops a chosen lane the new event does not allow', () => {
+    open({ deals: [{ ...deal, workflow_action: 'outreach' }] });
+    tap('More');
+    tap('Follow-up');
+    tap('Only a note');
+    expect(screen.queryByRole('group', { name: 'Stage' })).toBeNull();
+    tap('DM');
+    expect(pressed('Waiting on reply')).toBe(true);
+  });
+
+  it('saves only a note, and asks for it when it is empty', async () => {
+    const { onSave } = open();
+    tap('More');
+    tap('Only a note');
+    tap('Log');
+    expect((await screen.findByRole('alert')).textContent).toBe('Write the note first.');
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Closed on Mondays\nAsk in spring' } });
+    tap('Log');
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'note', direction: 'internal', description: 'Closed on Mondays', summary: 'Ask in spring' });
+    expect(crmMocks.updateDealIfUnchanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('when saving goes wrong', () => {
+  it('keeps the form and what was typed when the touch did not save', async () => {
+    const { onClose } = open({ onSave: vi.fn().mockRejectedValue(new Error('interaction write failed')) });
+    tap('Note');
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Keep me' } });
+    tap('Log');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Could not log it\. interaction write failed/);
+    expect((screen.getByLabelText('Note') as HTMLTextAreaElement).value).toBe('Keep me');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(addToast).not.toHaveBeenCalled();
+  });
+
+  it('tries only the deal again when the touch is already saved', async () => {
+    crmMocks.updateDealIfUnchanged.mockRejectedValueOnce(new Error('network down')).mockResolvedValue({});
+    const { onSave, onClose } = open();
+    tap('Log');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Logged, but the deal did not update\. network down/);
+    expect(onClose).not.toHaveBeenCalled();
+
+    tap('Update the deal again');
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(crmMocks.updateDealIfUnchanged.mock.calls[1]).toEqual(crmMocks.updateDealIfUnchanged.mock.calls[0]);
+  });
+
+  it('keeps what is typed while the data refreshes behind it, and starts fresh for another deal', () => {
+    const { rerender } = open();
+    tap('Note');
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Half written' } });
+    rerender({ deals: [{ ...deal, updated_at: '2026-08-26T10:00:00Z' }] });
+    expect((screen.getByLabelText('Note') as HTMLTextAreaElement).value).toBe('Half written');
+    rerender({ deals: [{ ...deal, id: 'deal-2' }], selectedDealId: 'deal-2' });
+    expect(screen.queryByLabelText('Note')).toBeNull();
+  });
+});
+
+describe('Undo', () => {
+  it('takes back the touch, the deal change and the dates it moved', async () => {
+    open({ afterSave: async () => ({ companyBefore: { next_touch_due: '2026-08-30' }, rewardMeetingId: 'reward-1' }) });
+    tap('Log');
+    await waitFor(() => expect(addToast).toHaveBeenCalled());
+    const [message, , action] = addToast.mock.calls[0];
+    expect(message).toBe(`Messaged · Alice Bakery · next ${pageName(inDays(3))}`);
+
+    action.onClick();
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith('Undone'));
+    expect(crmMocks.softDelete.mock.calls).toEqual([['meetings', 'meeting-1'], ['meetings', 'reward-1']]);
+    expect(context.undoActivity).toHaveBeenCalledWith('activity-1');
+    expect(crmMocks.updateCompany).toHaveBeenCalledWith('company-1', { last_contact_date: '2026-08-20', next_touch_due: '2026-08-30' });
+    expect(crmMocks.updateContact).toHaveBeenCalledWith('contact-1', { last_contacted_date: '2026-08-20' });
   });
 });

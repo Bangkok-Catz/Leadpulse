@@ -532,7 +532,7 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
           {confirmArchive && (
             <div className="mb-4 rounded-xl border border-clay-hairline bg-clay-surface p-4">
               <div className="flex gap-3"><span className="text-2xl">🗑️</span><div><p className="font-semibold text-clay-ink">Archive this company?</p><p className="text-xs text-clay-muted mt-1">{company.name} and its linked contacts will be hidden from lists. You can undo this under Recent changes on This week.</p></div></div>
-              <div className="grid grid-cols-2 gap-2 mt-3"><button onClick={() => { setConfirmArchive(false); setSaving(true); deleteEntity('company', company.id, company.name).then(() => { setSaving(false); addToast('Company archived'); onClose(); }).catch(err => { setSaving(false); setError('Could not archive: ' + (err.message || 'Unknown error')); }); }} className="px-3 py-2.5 bg-clay-error text-white text-sm font-medium rounded-lg">Archive</button><button onClick={() => setConfirmArchive(false)} className="px-3 py-2.5 bg-clay-card text-clay-ink text-sm font-medium rounded-lg">Cancel</button></div>
+              <div className="grid grid-cols-2 gap-2 mt-3"><button onClick={() => { setConfirmArchive(false); setSaving(true); deleteEntity('company', company.id, company.name).then(() => { setSaving(false); addToast('Company archived'); onClose(); }).catch(err => { setSaving(false); setError('Could not archive: ' + (err.message || 'Unknown error')); }); }} className="px-3 py-2.5 bg-clay-error-strong text-white text-sm font-medium rounded-lg">Archive</button><button onClick={() => setConfirmArchive(false)} className="px-3 py-2.5 bg-clay-card text-clay-ink text-sm font-medium rounded-lg">Cancel</button></div>
             </div>
           )}
         {saving && (
@@ -1151,7 +1151,8 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
     <LogInteractionModal
       isOpen={logOpen}
       onClose={() => setLogOpen(false)}
-      onSave={async (meeting) => { await addMeeting(meeting); }}
+      onSave={addMeeting}
+      lockAccount
       deals={deals}
       contacts={contacts}
       companies={companies}

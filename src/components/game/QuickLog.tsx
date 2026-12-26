@@ -7,8 +7,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import type { Company, Deal, Meeting } from '@/types/crm';
+import type { Deal, Meeting } from '@/types/crm';
 import * as crm from '@/lib/crm';
+import { undoTouch, type AfterLog, type SavedTouch } from '@/lib/undo-touch';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import { formatScheduleDate } from '@/utils/deal-schedule';
@@ -29,28 +30,11 @@ export interface QuickTarget {
   after?: () => Promise<AfterLog | null>;
 }
 
-/** What a check-in did besides saving the touch, so Undo can take all of it back. */
-export interface AfterLog {
-  /** the account fields it replaced */
-  companyBefore: Partial<Company> | null;
-  /** the reward idea it saved, if one was drawn */
-  rewardMeetingId: string | null;
-}
-
-export interface LoggedEntry {
+export interface LoggedEntry extends SavedTouch {
   /** changes on every log, so the note restarts its timer */
   id: string;
   name: string;
   kind: QuickKind;
-  meetingId: string | null;
-  dealId: string | null;
-  /** the activity entry for the deal change, which Undo reverses */
-  activityId: string | null;
-  before: Partial<Deal>;
-  /** the account fields the check-in replaced, put back on Undo */
-  companyId: string | null;
-  companyBefore: Partial<Company> | null;
-  rewardMeetingId: string | null;
   /** days to the follow-up now on the deal; null = no date; undefined = this log sets none */
   days?: number | null;
 }
@@ -143,13 +127,7 @@ export function useQuickLog(today: string) {
     if (!entry) return;
     setLast(null);
     try {
-      if (entry.meetingId) await crm.softDelete('meetings', entry.meetingId);
-      if (entry.rewardMeetingId) await crm.softDelete('meetings', entry.rewardMeetingId);
-      if (entry.dealId && Object.keys(entry.before).length > 0) {
-        const reversed = entry.activityId ? await undoActivity(entry.activityId) : false;
-        if (!reversed) await crm.updateDeal(entry.dealId, entry.before);
-      }
-      if (entry.companyId && entry.companyBefore) await crm.updateCompany(entry.companyId, entry.companyBefore);
+      await undoTouch(entry, undoActivity);
       await refresh();
       addToast('Undone');
     } catch (err) {

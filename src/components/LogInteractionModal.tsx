@@ -1,113 +1,555 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+// ─── The log form ───
+// Drawings instead of words (Pat, 2026-12-26). It opens ready to save: DM, the likely person
+// and the next date are picked, so most logs are one tap on Log. What each drawing saves is in
+// utils/touch-form.ts. Everything rarely needed waits behind More.
+
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { MeetingType, Meeting, Deal, Contact, Company, SampleStatus, DealWorkflowAction, MeetingDirection } from '@/types/crm';
-import { X, MessageCircle, Phone, Mail, Users, ArrowRight, AlertTriangle, Loader2, ChevronRight, ChevronDown } from 'lucide-react';
+import { Loader2, Search, X } from 'lucide-react';
 import clsx from 'clsx';
-import ContactPicker from '@/components/ContactPicker';
+import type { Company, Contact, Deal, DealWorkflowAction, Meeting, SampleStatus } from '@/types/crm';
 import * as crm from '@/lib/crm';
+import { undoTouch, type AfterLog, type SavedTouch } from '@/lib/undo-touch';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
-import { SAMPLE_STATUS_OPTIONS, WORKFLOW_BY_ID, addDaysToDateKey, getWorkflowAction } from '@/utils/deal-workflow';
-import { buildInteractionWorkflowUpdate, laneTargetOptions } from '@/utils/interaction-workflow';
-import { buyerReplyUpdate } from '@/utils/buyer-reply';
-import {
-  formatScheduleDate,
-  scheduleUpdateForIntent,
-  validateScheduleIntent,
-  type ScheduleIntent,
-} from '@/utils/deal-schedule';
-import { suggestedFollowupDays } from '@/utils/followup-suggestion';
-import { lanePrefill } from '@/utils/lane-playbook';
-import { directionForEvent, type InteractionEventKind } from '@/utils/interaction-event';
-import { localDateKey } from '@/utils/deal-board';
+import Drawing, { type DrawingName } from '@/components/art/Drawing';
+import FindRow, { foundKey, foundName } from '@/components/log/FindRow';
 import ModalShell from '@/components/motion/ModalShell';
+import { SAMPLE_STATUS_OPTIONS, WORKFLOW_BY_ID, addDaysToDateKey, getWorkflowAction } from '@/utils/deal-workflow';
+import { formatScheduleDate, type ScheduleIntent } from '@/utils/deal-schedule';
+import { localDateKey } from '@/utils/deal-board';
+import { findAccounts, type Found } from '@/utils/find-account';
+import { lanePrefill } from '@/utils/lane-playbook';
+import {
+  automaticLane, buildTouch, dateOf, datePages, defaultNext, isClosedDeal, laneChoices, laneNeedsDate, likelyPerson,
+  openDealsOf, peopleAt, touchChangeLabel, touchLabel, type BuiltTouch, type TouchKind,
+} from '@/utils/touch-form';
 
 interface LogInteractionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (meeting: Omit<Meeting, 'id' | 'created_at'>) => Promise<void>;
+  onSave: (meeting: Omit<Meeting, 'id' | 'created_at'>) => Promise<Meeting | void>;
+  /** runs once the touch is saved (a check-in moves the account's next date); returns what Undo needs */
+  afterSave?: (meeting: Omit<Meeting, 'id' | 'created_at'>) => Promise<AfterLog | null>;
   deals: Deal[];
   contacts: Contact[];
   companies: Company[];
   selectedDealId?: string;
   initialContactIds?: string[];
   initialCompanyId?: string;
-  /** open on this event instead of "I reached out" */
-  initialKind?: InteractionEventKind;
-  /** open on this channel instead of Call, e.g. after sending a drafted email */
+  /** open on this drawing instead of DM, e.g. Email after sending a drafted email */
   initialChannel?: 'call' | 'email' | 'dm' | 'meeting';
-  /** prefilled first line (the title), e.g. "First outreach message sent" */
+  /** a note already written, e.g. "First outreach message sent" */
   initialNotes?: string;
-  /** "Paste reply": the buyer's exact words come first and take focus; the summary is optional */
-  pasteReplyFirst?: boolean;
+  /** opened from one account's own page: the person can change, the account cannot */
+  lockAccount?: boolean;
 }
 
-const KINDS: { value: InteractionEventKind; label: string }[] = [
-  { value: 'outbound_attempt', label: 'I reached out' },
-  { value: 'customer_response', label: 'They replied' },
-  { value: 'internal_note', label: 'Note' },
+const TILES: { kind: Exclude<TouchKind, 'note'>; word: string; art: DrawingName }[] = [
+  { kind: 'dm', word: 'DM', art: 'dm' },
+  { kind: 'call', word: 'Call', art: 'call' },
+  { kind: 'visit', word: 'Visit', art: 'visit' },
+  { kind: 'email', word: 'Email', art: 'email' },
+  { kind: 'sample', word: 'Sample', art: 'sample' },
+  { kind: 'reply', word: 'Reply', art: 'reply' },
 ];
 
-type Channel = Exclude<MeetingType, 'note' | 'sample_sent' | 'nudge' | 'reward'>;
+const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
+const field = 'w-full rounded-xl border border-clay-hairline bg-transparent px-3.5 text-base text-clay-ink placeholder:text-clay-muted focus:border-clay-ink/40 focus:outline-none focus:ring-2 focus:ring-clay-lavender/40';
 
-const CHANNELS: { value: Channel; label: string; icon: ReactNode }[] = [
-  { value: 'call', label: 'Call', icon: <Phone className="w-3.5 h-3.5" /> },
-  { value: 'email', label: 'Email', icon: <Mail className="w-3.5 h-3.5" /> },
-  { value: 'dm', label: 'DM', icon: <MessageCircle className="w-3.5 h-3.5" /> },
-  { value: 'meeting', label: 'Meeting', icon: <Users className="w-3.5 h-3.5" /> },
-];
+const shortDate = (dateKey: string) => formatScheduleDate(dateKey).replace(/^0/, '').replace(/ \d{4}$/, '');
+const dayOf = (dateKey: string) => Number(dateKey.slice(8, 10));
+const monthOf = (dateKey: string) => shortDate(dateKey).split(' ')[1];
+const sameIntent = (a: ScheduleIntent, b: ScheduleIntent) =>
+  a.mode === b.mode && (a.mode !== 'replace' || b.mode !== 'replace' || a.date === b.date);
 
-const QUICK_FOLLOWUPS = [
-  { label: '+3 days', days: 3 },
-  { label: '+1 week', days: 7 },
-];
-
-/** Keep = leave the deal's date; pick = a new date (replaces it); clear = remove it. */
-type FollowupChoice = 'keep' | 'pick' | 'clear';
-
-function shortDate(dateKey: string): string {
-  return formatScheduleDate(dateKey).replace(/ \d{4}$/, '');
+export default function LogInteractionModal({ isOpen, onClose, ...form }: LogInteractionModalProps) {
+  const [saving, setSaving] = useState(false);
+  return (
+    <ModalShell
+      open={isOpen}
+      onClose={onClose}
+      lockDismiss={saving}
+      panelClassName="bg-white dark:bg-clay-card md:max-w-md md:rounded-3xl rounded-t-3xl shadow-2xl max-h-[92vh] flex flex-col"
+    >
+      {/* Mounted fresh each time it opens, so nothing from the last log is left in it. A data
+          refresh while it is open keeps what is typed. */}
+      <LogForm key={`${form.selectedDealId}|${form.initialCompanyId}`} {...form} onClose={onClose} saving={saving} setSaving={setSaving} />
+    </ModalShell>
+  );
 }
 
-/** Title used when nothing is typed, so a quick "called, no answer" needs no typing. */
-function autoTitle(kind: InteractionEventKind, channel: Channel): string {
-  if (kind === 'internal_note') return 'Note';
-  if (kind === 'customer_response') {
-    return { call: 'They replied by phone', email: 'They replied by email', dm: 'They replied by DM', meeting: 'They replied in a meeting' }[channel];
+function LogForm({
+  onClose, onSave, afterSave, deals, contacts, companies, selectedDealId, initialContactIds, initialCompanyId,
+  initialChannel, initialNotes, lockAccount = false, saving, setSaving,
+}: Omit<LogInteractionModalProps, 'isOpen'> & { saving: boolean; setSaving: (saving: boolean) => void }) {
+  const { refresh, logActivity, undoActivity } = useCrm();
+  const { addToast } = useToast();
+  const today = localDateKey();
+
+  // ─── Who ───
+  const startDeal = selectedDealId
+    ? deals.find(item => item.id === selectedDealId) ?? null
+    : openDealsOf(initialCompanyId, deals)[0] ?? null;
+  const startCompanyId = startDeal?.company_id ?? initialCompanyId ?? null;
+  const [companyId, setCompanyId] = useState<string | null>(startCompanyId);
+  const [dealId, setDealId] = useState<string | null>(startDeal?.id ?? null);
+  const [contactIds, setContactIds] = useState<string[]>(() => {
+    if (initialContactIds?.length) return initialContactIds;
+    const person = likelyPerson(startDeal, companies.find(c => c.id === startCompanyId), contacts);
+    return person ? [person.id] : [];
+  });
+  const deal = deals.find(item => item.id === dealId) ?? null;
+  const company = companies.find(c => c.id === companyId);
+  const people = contacts.filter(c => contactIds.includes(c.id));
+  const name = company?.name ?? deal?.client ?? people[0]?.name ?? '';
+  const personLine = name === people[0]?.name ? '' : people.map(c => c.name).join(', ');
+  const [choosing, setChoosing] = useState(!name);
+
+  // ─── What happened ───
+  const [kind, setKind] = useState<TouchKind>(initialChannel === 'meeting' ? 'visit' : initialChannel ?? 'dm');
+  const [text, setText] = useState(initialNotes ?? '');
+  const [words, setWords] = useState('');
+  const [noteOpen, setNoteOpen] = useState(Boolean(initialNotes));
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [date, setDate] = useState(today);
+  /** a lane Pat chose; null = the move this touch makes by itself */
+  const [lane, setLane] = useState<DealWorkflowAction | null>(null);
+  const [sampleStatus, setSampleStatus] = useState<SampleStatus | null>(null);
+  /** null until Pat types: the lane he chose may suggest one */
+  const [typedNextAction, setTypedNextAction] = useState<string | null>(null);
+  /** null until Pat picks a date: the form's own suggestion follows the drawing */
+  const [chosenNext, setChosenNext] = useState<ScheduleIntent | null>(null);
+  const [picking, setPicking] = useState(false);
+  /** the control just tapped, whose line draws itself in */
+  const [drawn, setDrawn] = useState<string | null>(null);
+
+  const [error, setError] = useState<string | null>(null);
+  /** the touch is saved, its deal change is not: only that part is tried again */
+  const [pending, setPending] = useState<{ dealId: string; expectedUpdatedAt: string; built: BuiltTouch; saved: SavedTouch; label: string } | null>(null);
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const logRef = useRef<HTMLButtonElement>(null);
+
+  const choices = laneChoices(deal, kind);
+  const currentLane = deal ? getWorkflowAction(deal) : null;
+  const shownLane = lane ?? (deal ? automaticLane(deal, kind) : null);
+  const needsDate = laneNeedsDate(deal, lane);
+  const suggestedNext = defaultNext(deal, kind, lane, today);
+  const next = chosenNext ?? suggestedNext;
+  const suggestedAction = deal && lane && lane !== currentLane ? lanePrefill(deal, lane, today).nextAction ?? '' : '';
+  const nextAction = typedNextAction ?? suggestedAction;
+  const openDeals = selectedDealId ? [] : openDealsOf(companyId, deals);
+
+  const chooseKind = (to: TouchKind) => {
+    setKind(to);
+    setDrawn(to);
+    setError(null);
+    // A lane the new event does not allow is dropped, never silently kept.
+    if (lane && !laneChoices(deal, to).some(option => option.target === lane) && lane !== currentLane) setLane(null);
+    if (to === 'note') setNoteOpen(true);
+  };
+
+  const leaveWho = () => {
+    setChoosing(false);
+    setError(null);
+    // The next thing is Log itself, so Enter saves.
+    requestAnimationFrame(() => logRef.current?.focus({ preventScroll: true }));
+  };
+
+  const chooseWho = (row: Found) => {
+    const nextDeal = row.company && row.company.id === companyId ? deal : row.deal;
+    setCompanyId(row.company?.id ?? null);
+    setDealId(nextDeal?.id ?? null);
+    const person = row.person ?? likelyPerson(nextDeal, row.company ?? undefined, contacts);
+    setContactIds(person ? [person.id] : []);
+    if (nextDeal?.id !== deal?.id) { setLane(null); setSampleStatus(null); setTypedNextAction(null); setChosenNext(null); setPicking(false); }
+    leaveWho();
+  };
+
+  const chooseDate = (key: string, intent: ScheduleIntent) => {
+    setPicking(false);
+    setChosenNext(intent);
+    setDrawn(key);
+    setError(null);
+  };
+
+  const finish = (saved: SavedTouch, when: string | null) => {
+    addToast(
+      `${touchLabel(kind)} · ${name}${when ? ` · next ${shortDate(when)}` : ''}`,
+      'success',
+      saved.meetingId ? {
+        label: 'Undo',
+        onClick: () => {
+          undoTouch(saved, undoActivity)
+            .then(() => addToast('Undone'))
+            .catch(err => addToast(`Could not undo: ${err instanceof Error ? err.message : 'unknown error'}`, 'error'))
+            .finally(() => { void refresh(); });
+        },
+      } : undefined,
+    );
+    onClose();
+  };
+
+  const saveDeal = async (request: NonNullable<typeof pending>) => {
+    await crm.updateDealIfUnchanged(request.dealId, request.expectedUpdatedAt, request.built.dealPatch);
+    const activityId = logActivity({
+      type: 'edit', entity: 'deal', entityId: request.dealId, label: request.label,
+      description: `${name}: ${touchLabel(kind)}`, undoPayload: request.built.before,
+    });
+    await refresh();
+    return { ...request.saved, dealId: request.dealId, activityId, before: request.built.before };
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    if (kind === 'note' && !text.trim()) { setError('Write the note first.'); return; }
+    if (picking && next.mode !== 'replace') { setError('Pick a date, or choose None.'); return; }
+
+    let built: BuiltTouch;
+    try {
+      built = pending?.built ?? buildTouch({ kind, text, words, deal, companyId, contactIds, date, next, lane, nextAction, sampleStatus });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not log it.');
+      return;
+    }
+
+    const when = deal && !isClosedDeal(deal) ? dateOf(deal, next) : null;
+    setSaving(true);
+    setError(null);
+    let request = pending;
+    try {
+      if (!request) {
+        const meeting = await onSave(built.meeting);
+        const after = afterSave ? await afterSave(built.meeting).catch(() => null) : null;
+        const saved: SavedTouch = {
+          meetingId: meeting && 'id' in meeting ? meeting.id : null,
+          rewardMeetingId: after?.rewardMeetingId ?? null,
+          dealId: null,
+          activityId: null,
+          before: {},
+          companyId: company?.id ?? null,
+          companyBefore: company ? { last_contact_date: company.last_contact_date ?? null, ...after?.companyBefore } : null,
+          peopleBefore: people.map(({ id, last_contacted_date }) => ({ id, last_contacted_date: last_contacted_date ?? null })),
+        };
+        if (!deal || Object.keys(built.dealPatch).length === 0) {
+          finish(saved, when);
+          return;
+        }
+        request = { dealId: deal.id, expectedUpdatedAt: deal.updated_at, built, saved, label: touchChangeLabel(kind, built.movedTo) };
+        setPending(request);
+      }
+      finish(await saveDeal(request), when);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'Unknown error.';
+      setError(request ? `Logged, but the deal did not update. ${reason}` : `Could not log it. ${reason}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (choosing) {
+    return (
+      <WhoView
+        companyId={companyId}
+        lockAccount={lockAccount}
+        companies={companies}
+        contacts={contacts}
+        deals={deals}
+        contactIds={contactIds}
+        onPerson={id => { setContactIds(id ? [id] : []); leaveWho(); }}
+        onPick={chooseWho}
+        onBack={name ? leaveWho : undefined}
+        onClose={onClose}
+      />
+    );
   }
-  return { call: 'Called', email: 'Sent an email', dm: 'Sent a DM', meeting: 'Met' }[channel];
+
+  const canChooseWho = !lockAccount || peopleAt(companyId, contacts).length > 0;
+  const who = (
+    <>
+      <Drawing name="face" className="h-11 w-11" />
+      <span className="min-w-0">
+        <span className="block truncate text-lg font-semibold leading-tight">{name}</span>
+        {personLine && <span className="block truncate text-sm text-clay-muted">{personLine}</span>}
+      </span>
+    </>
+  );
+  const dated = deal && !isClosedDeal(deal);
+  const pages = dated ? datePages(deal, kind, lane, today) : [];
+  const ownDate = next.mode === 'replace' && !pages.some(page => sameIntent(page.intent, next)) ? next.date : null;
+  const noDate = next.mode === 'clear' || (next.mode === 'preserve' && !deal?.followup_date);
+
+  return (
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      onKeyDown={event => {
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          formRef.current?.requestSubmit();
+        }
+      }}
+      className="flex min-h-0 flex-1 flex-col text-clay-ink"
+      aria-label={`Log · ${name}`}
+    >
+      <div className="flex items-center justify-between gap-2 px-4 pt-4">
+        {canChooseWho && !pending ? (
+          <button type="button" onClick={() => setChoosing(true)} aria-label={`${name}${personLine ? `, ${personLine}` : ''}. Change`} className={clsx('flex min-h-13 min-w-0 items-center gap-2.5 rounded-xl text-left', focusRing)}>
+            {who}
+          </button>
+        ) : <div className="flex min-h-13 min-w-0 items-center gap-2.5">{who}</div>}
+        <CloseButton onClick={onClose} disabled={saving} />
+      </div>
+
+      <fieldset disabled={saving || Boolean(pending)} className="min-h-0 min-w-0 flex-1 space-y-3.5 overflow-y-auto px-4 pb-1 pt-3 disabled:opacity-70">
+        {openDeals.length > 1 && (
+          <div role="group" aria-label="Which deal" className="flex flex-wrap gap-1.5">
+            {openDeals.map(item => (
+              <Chip key={item.id} on={item.id === dealId} onClick={() => { setDealId(item.id === dealId ? null : item.id); setLane(null); setChosenNext(null); setTypedNextAction(null); setPicking(false); }}>
+                {item.product} · {WORKFLOW_BY_ID[getWorkflowAction(item)].shortLabel}
+              </Chip>
+            ))}
+          </div>
+        )}
+
+        <div role="group" aria-label="What happened" className="grid grid-cols-3 gap-2">
+          {TILES.map(tile => (
+            <Tile key={tile.kind} on={kind === tile.kind} onClick={() => chooseKind(tile.kind)} className="gap-1 pb-2 pt-3">
+              <Drawing name={tile.art} className="h-13 w-13" pen={drawn === tile.kind && kind === tile.kind} />
+              {tile.word}
+            </Tile>
+          ))}
+        </div>
+
+        {kind === 'reply' && (
+          <textarea
+            value={words}
+            onChange={event => setWords(event.target.value)}
+            rows={3}
+            autoFocus
+            aria-label="Their exact words"
+            placeholder={deal?.buyer_reply ? 'Paste their reply (left empty, the last one is cleared)' : 'Paste their reply'}
+            className={clsx(field, 'block resize-none py-3')}
+          />
+        )}
+        {noteOpen && (
+          <textarea
+            value={text}
+            onChange={event => setText(event.target.value)}
+            rows={2}
+            autoFocus={!initialNotes}
+            aria-label="Note"
+            placeholder="Note"
+            className={clsx(field, 'block resize-none py-3')}
+          />
+        )}
+
+        <div className="flex min-h-11 items-center justify-between text-[15px] text-clay-muted">
+          {noteOpen ? <span /> : (
+            <button type="button" onClick={() => setNoteOpen(true)} className={clsx('flex min-h-11 items-center gap-2 rounded-lg pr-2', focusRing)}>
+              <Drawing name="note" className="h-7.5 w-7.5 text-clay-ink" /> Note
+            </button>
+          )}
+          <button type="button" onClick={() => setMoreOpen(open => !open)} aria-expanded={moreOpen} className={clsx('flex min-h-11 items-center gap-2 rounded-lg pl-2', focusRing)}>
+            {moreOpen ? 'Less' : 'More'} <Drawing name="more" className="h-7.5 w-7.5 text-clay-ink" />
+          </button>
+        </div>
+
+        {moreOpen && (
+          <div className="space-y-3.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Chip on={date === today} onClick={() => setDate(today)}>Today</Chip>
+              <Chip on={date === addDaysToDateKey(today, -1)} onClick={() => setDate(addDaysToDateKey(today, -1))}>Yesterday</Chip>
+              <input
+                type="date"
+                aria-label="Day it happened"
+                value={date}
+                max={today}
+                onChange={event => setDate(event.target.value || today)}
+                className="h-11 rounded-xl border border-clay-hairline bg-transparent px-3 text-base text-clay-ink md:text-sm"
+              />
+              <Chip on={kind === 'note'} onClick={() => chooseKind(kind === 'note' ? 'dm' : 'note')}>Only a note</Chip>
+            </div>
+            {deal && currentLane && choices.length > 0 && (
+              <div role="group" aria-label="Stage" className="flex flex-wrap gap-1.5">
+                {[currentLane, ...choices.map(option => option.target)].map(target => (
+                  <Chip key={target} on={shownLane === target} onClick={() => { setLane(target); setChosenNext(null); setPicking(false); setError(null); }}>
+                    {WORKFLOW_BY_ID[target].shortLabel}
+                  </Chip>
+                ))}
+              </div>
+            )}
+            {lane === 'sample' && lane !== currentLane && (
+              <div role="group" aria-label="Sample status" className="flex flex-wrap gap-1.5">
+                {SAMPLE_STATUS_OPTIONS.map(option => (
+                  <Chip key={option.value} on={sampleStatus === option.value} onClick={() => { setSampleStatus(option.value); setError(null); }}>{option.label}</Chip>
+                ))}
+              </div>
+            )}
+            {deal && !isClosedDeal(deal) && (
+              <input
+                type="text"
+                aria-label="Next step"
+                value={nextAction}
+                onChange={event => setTypedNextAction(event.target.value)}
+                placeholder={deal.next_action || 'Next step'}
+                className={clsx(field, 'h-11')}
+              />
+            )}
+          </div>
+        )}
+
+        {dated && (
+          <div role="group" aria-label="Next follow-up">
+            <div className="grid grid-cols-4 gap-2">
+              {pages.map(page => (
+                <Tile
+                  key={page.date}
+                  small
+                  on={!picking && sameIntent(page.intent, next)}
+                  label={page.intent.mode === 'preserve' ? `Keep ${shortDate(page.date)}` : shortDate(page.date)}
+                  onClick={() => chooseDate(page.date, page.intent)}
+                >
+                  <Drawing name="leaf" day={dayOf(page.date)} pen={drawn === page.date} />
+                  <span className={clsx(page.date < today && 'text-clay-error')}>{monthOf(page.date)}</span>
+                </Tile>
+              ))}
+              <Tile small on={picking || Boolean(ownDate)} label={ownDate ? `Pick a date, now ${shortDate(ownDate)}` : 'Pick a date'} onClick={() => { setPicking(true); setDrawn('pick'); setError(null); }}>
+                {ownDate ? <Drawing name="leaf" day={dayOf(ownDate)} /> : <Drawing name="pick" pen={drawn === 'pick'} />}
+                {ownDate ? monthOf(ownDate) : 'Pick'}
+              </Tile>
+              {!needsDate && (
+                <Tile small on={!picking && noDate} label="No follow-up date" onClick={() => chooseDate('none', { mode: deal.followup_date ? 'clear' : 'preserve' })}>
+                  <Drawing name="none" pen={drawn === 'none'} />
+                  None
+                </Tile>
+              )}
+            </div>
+            {picking && (
+              <input
+                type="date"
+                autoFocus
+                aria-label="Next follow-up date"
+                value={ownDate ?? ''}
+                min={today}
+                onChange={event => { setChosenNext(event.target.value ? { mode: 'replace', date: event.target.value } : null); setError(null); }}
+                className={clsx(field, 'mt-2 h-11')}
+              />
+            )}
+          </div>
+        )}
+      </fieldset>
+
+      <div className="space-y-2 px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-2.5">
+        {error && <p role="alert" className="text-sm text-clay-error">{error}</p>}
+        <button
+          ref={logRef}
+          type="submit"
+          disabled={saving}
+          title="Log (⌘ Enter)"
+          className={clsx('inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-clay-ink text-[15px] font-semibold text-clay-canvas hover:opacity-90 disabled:opacity-60', focusRing)}
+        >
+          {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {saving ? 'Logging…' : pending ? 'Update the deal again' : 'Log'}
+        </button>
+      </div>
+    </form>
+  );
 }
 
-function Chip({
-  selected,
-  onClick,
-  children,
-  tone,
-  role = 'radio',
-  ariaLabel,
-}: {
-  selected: boolean;
-  onClick: () => void;
-  children: ReactNode;
-  tone?: string;
-  role?: 'radio' | 'button';
-  ariaLabel?: string;
+/** Who it was with: the people at this account, or a search for another one. */
+function WhoView({ companyId, lockAccount, companies, contacts, deals, contactIds, onPerson, onPick, onBack, onClose }: {
+  companyId: string | null;
+  lockAccount: boolean;
+  companies: Company[];
+  contacts: Contact[];
+  deals: Deal[];
+  contactIds: string[];
+  onPerson: (id: string | null) => void;
+  onPick: (row: Found) => void;
+  onBack?: () => void;
+  onClose: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const here = query.trim() ? [] : peopleAt(companyId, contacts);
+  const found = lockAccount ? [] : findAccounts({ query, companies, contacts, deals }).filter(row => query.trim() || row.company?.id !== companyId);
+  return (
+    <div role="group" aria-label="Who was it with?" className={clsx('flex min-h-0 flex-col text-clay-ink md:h-auto md:flex-1', !lockAccount && 'h-[88dvh]')}>
+      <div className="flex items-center justify-between gap-2 px-4 pt-4">
+        <h2 className="text-lg font-semibold">Who?</h2>
+        <CloseButton onClick={onBack ?? onClose} label={onBack ? 'Back' : 'Close'} />
+      </div>
+      {!lockAccount && (
+        <div className="px-4 pt-2">
+          <SearchBox value={query} onChange={setQuery} onEnter={() => found[0] && onPick(found[0])} />
+        </div>
+      )}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-2">
+        {here.length > 0 && (
+          <div role="group" aria-label="People here" className="flex flex-wrap gap-1.5 py-2">
+            {here.map(person => (
+              <Chip key={person.id} on={contactIds.includes(person.id)} onClick={() => onPerson(person.id)}>{person.name}</Chip>
+            ))}
+            <Chip on={contactIds.length === 0} onClick={() => onPerson(null)}>No one</Chip>
+          </div>
+        )}
+        <ul>
+          {found.map(row => <FindRow key={foundKey(row)} row={row} label={`Log for ${foundName(row)}`} onPick={() => onPick(row)} />)}
+        </ul>
+        {query.trim() && found.length === 0 && <p className="py-4 text-sm text-clay-muted">No one by that name.</p>}
+      </div>
+    </div>
+  );
+}
+
+export function SearchBox({ value, onChange, onEnter }: { value: string; onChange: (value: string) => void; onEnter?: () => void }) {
+  return (
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-clay-muted" aria-hidden="true" />
+      <input
+        type="search"
+        autoFocus
+        autoComplete="off"
+        autoCorrect="off"
+        aria-label="Name, phone or email"
+        placeholder="Name, phone or email"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); onEnter?.(); } }}
+        className={clsx(field, 'h-12 pl-10')}
+      />
+    </div>
+  );
+}
+
+export function CloseButton({ onClick, disabled, label = 'Close' }: { onClick: () => void; disabled?: boolean; label?: string }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-label={label} className={clsx('-mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-clay-muted hover:bg-clay-surface hover:text-clay-ink disabled:opacity-40', focusRing)}>
+      <X className="h-5 w-5" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** A drawing with one word under it. */
+function Tile({ on, onClick, label, small = false, className, children }: {
+  on: boolean; onClick: () => void; label?: string; small?: boolean; className?: string; children: ReactNode;
 }) {
   return (
     <button
       type="button"
-      role={role}
-      aria-checked={role === 'radio' ? selected : undefined}
-      aria-pressed={role === 'button' ? selected : undefined}
-      aria-label={ariaLabel}
+      aria-pressed={on}
+      aria-label={label}
       onClick={onClick}
       className={clsx(
-        'inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors',
-        selected
-          ? tone ?? 'border-clay-lavender/60 bg-clay-lavender/20 text-clay-ink'
-          : 'border-clay-hairline text-clay-body hover:border-clay-ink/30 hover:text-clay-ink',
+        'grid min-w-0 justify-items-center rounded-2xl border-2 text-sm transition-colors',
+        small ? 'gap-0.5 py-1.5' : className,
+        on ? 'border-clay-ink bg-clay-lavender/25 font-semibold'
+          : clsx('border-transparent', small ? 'hover:bg-clay-card dark:hover:bg-white/5' : 'bg-clay-card hover:border-clay-ink/20 dark:bg-white/5'),
+        focusRing,
       )}
     >
       {children}
@@ -115,697 +557,19 @@ function Chip({
   );
 }
 
-function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <div>
-      <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <p className="text-sm text-clay-muted">{label}</p>
-        {hint && <p className="truncate text-xs text-clay-muted">{hint}</p>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-export default function LogInteractionModal({
-  isOpen,
-  onClose,
-  onSave,
-  deals,
-  contacts,
-  companies,
-  selectedDealId,
-  initialContactIds,
-  initialCompanyId,
-  initialKind,
-  initialChannel,
-  initialNotes,
-  pasteReplyFirst = false,
-}: LogInteractionModalProps) {
-  const { refresh, logActivity } = useCrm();
-  const { addToast } = useToast();
-  const [kind, setKind] = useState<InteractionEventKind>(initialKind ?? 'outbound_attempt');
-  /** reply mode hides Pat's own note until he asks for it */
-  const [noteOpen, setNoteOpen] = useState(false);
-  const [channel, setChannel] = useState<Channel>('call');
-  const [notes, setNotes] = useState('');
-  /** The buyer's exact words — written to deals.buyer_reply, the only text Laya judges. */
-  const [buyerWords, setBuyerWords] = useState('');
-  const [date, setDate] = useState(localDateKey());
-  const [editingDate, setEditingDate] = useState(false);
-  const [selectedDeal, setSelectedDeal] = useState(selectedDealId || '');
-  const [selectedContactIds, setSelectedContactIds] = useState<string[]>(initialContactIds || []);
-  const [followupChoice, setFollowupChoice] = useState<FollowupChoice>('keep');
-  const [followupDate, setFollowupDate] = useState('');
-  /** Once the follow-up row is touched, the prompt for a date goes away. */
-  const [followupTouched, setFollowupTouched] = useState(false);
-  /** Typed = replace the deal's next action in the same write; empty = keep, never write. */
-  const [nextActionEdit, setNextActionEdit] = useState('');
-  /** The lane playbook's text last put in the field, so a lane change can swap it but never Pat's own. */
-  const [prefilledNextAction, setPrefilledNextAction] = useState('');
-  const [nextWorkflowAction, setNextWorkflowAction] = useState<DealWorkflowAction | ''>('');
-  const [sampleStatus, setSampleStatus] = useState<SampleStatus | ''>('');
-  const [confirmSuccess, setConfirmSuccess] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [pendingDealUpdate, setPendingDealUpdate] = useState<{
-    dealId: string;
-    dealLabel: string;
-    expectedUpdatedAt: string;
-    targetAction: DealWorkflowAction | null;
-    updates: Partial<Deal>;
-    before: Partial<Deal>;
-    label: string;
-    description: string;
-  } | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      const initialDeal = deals.find(item => item.id === selectedDealId);
-      // Reset the form only on the closed → open transition.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSelectedContactIds(initialContactIds || []);
-      setSelectedDeal(selectedDealId || '');
-      setNextWorkflowAction(initialDeal ? getWorkflowAction(initialDeal) : '');
-      setSampleStatus('');
-      setKind(initialKind ?? 'outbound_attempt');
-      setNoteOpen(false);
-      setChannel(initialChannel ?? 'call');
-      setFollowupChoice('keep');
-      setFollowupTouched(false);
-      setConfirmSuccess(false);
-      setNotes(initialNotes ?? '');
-      setBuyerWords('');
-      setDate(localDateKey());
-      setEditingDate(false);
-      setFollowupDate('');
-      setNextActionEdit('');
-      setPrefilledNextAction('');
-      setMoreOpen(false);
-      setSaving(false);
-      setSaveError(null);
-      setPendingDealUpdate(null);
-    }
-    // Reset when the modal opens, or is re-pointed at another deal or mode ("Paste reply" vs
-    // a plain log). Data refreshes while open must not erase the form, so nothing else re-runs it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, selectedDealId, initialKind]);
-
-  const deal = deals.find(item => item.id === selectedDeal);
-  const dealAction = deal ? getWorkflowAction(deal) : undefined;
-  const company = companies.find(c => c.id === (deal?.company_id ?? initialCompanyId));
-  const type: MeetingType = kind === 'internal_note' ? 'note' : channel;
-  // The event owns direction and sentiment; the lane move is a separate explicit choice.
-  const laneTargets = deal ? laneTargetOptions(deal, kind) : [];
-  const selectedAction = deal ? (nextWorkflowAction || dealAction) : undefined;
-  const isChangingLane = !!dealAction && !!selectedAction && selectedAction !== dealAction;
-
-  // A move into Testing or a Follow-up carries the date the lane needs, so it OWNS the deal's
-  // schedule for this save; otherwise the follow-up choice does.
-  const laneRequiresDate = isChangingLane && (selectedAction === 'testing' || selectedAction === 'reschedule');
-  const today = localDateKey();
-  // Outreach on a deal with no follow-up date: point at the first nudge rung. Never
-  // preselected — logging a touch does not write the deal unless a date is chosen.
-  const suggestedDays = followupTouched || followupChoice === 'pick' || !deal
-    ? null
-    : suggestedFollowupDays({ kind, followupDate: deal.followup_date, laneRequiresDate });
-  const scheduleIntent: ScheduleIntent =
-    followupChoice === 'pick'
-      ? { mode: 'replace', date: followupDate }
-      : followupChoice === 'clear'
-        ? { mode: 'clear' }
-        : { mode: 'preserve' };
-  const scheduleUpdates = scheduleUpdateForIntent(deal ?? null, scheduleIntent);
-
-  // Names the lane default in the date row while it is the date chosen.
-  const shownPrefill = deal && isChangingLane && selectedAction && !followupTouched ? lanePrefill(deal, selectedAction, today) : null;
-  const followupHint = shownPrefill?.dateIsDefault && followupChoice === 'pick' && followupDate === shownPrefill.defaultDate
-    ? `+${shownPrefill.days} days · ${WORKFLOW_BY_ID[selectedAction!].shortLabel} default`
-    : undefined;
-
-  const quickDates = QUICK_FOLLOWUPS.map(q => ({ ...q, date: addDaysToDateKey(today, q.days) }));
-  const isQuickDate = followupChoice === 'pick' && quickDates.some(q => q.date === followupDate);
-  const contactCount = selectedContactIds.length;
-
-  // Choosing a lane fills in its playbook date and next action (lane-playbook.ts); staying
-  // takes them back out. Only what Pat has not touched is filled, and a date already on the
-  // deal is never replaced: Testing and Follow-up start from it, the others keep it.
-  const chooseLane = (target: DealWorkflowAction) => {
-    setNextWorkflowAction(target);
-    setSaveError(null);
-    if (!deal || !dealAction) return;
-    const prefill = target === dealAction ? null : lanePrefill(deal, target, today);
-    if (!followupTouched) {
-      const needsDate = target === 'testing' || target === 'reschedule';
-      const date = prefill && (prefill.dateIsDefault || needsDate) ? prefill.followupDate : null;
-      setFollowupChoice(date ? 'pick' : 'keep');
-      setFollowupDate(date ?? '');
-    }
-    if (!nextActionEdit.trim() || nextActionEdit === prefilledNextAction) {
-      setNextActionEdit(prefill?.nextAction ?? '');
-      setPrefilledNextAction(prefill?.nextAction ?? '');
-    }
-  };
-
-  const chooseKind = (next: InteractionEventKind) => {
-    setKind(next);
-    setSaveError(null);
-    // A reply arrives by message, email or phone; a meeting is logged as one Pat held.
-    if (next === 'customer_response' && channel === 'meeting') setChannel('dm');
-    if (!deal || !dealAction) return;
-    // The safe default is always the current lane: a target the new event does not
-    // permit is dropped rather than silently kept.
-    const allowed = laneTargetOptions(deal, next);
-    const target = nextWorkflowAction && allowed.some(option => option.target === nextWorkflowAction) ? nextWorkflowAction : dealAction;
-    if (target !== nextWorkflowAction) chooseLane(target);
-  };
-
-  const chooseFollowup = (choice: FollowupChoice, dateKey = '') => {
-    setFollowupTouched(true);
-    setFollowupChoice(choice);
-    setFollowupDate(dateKey);
-    setSaveError(null);
-  };
-
-  const resetAndClose = () => {
-    setNotes('');
-    setBuyerWords('');
-    setFollowupDate('');
-    setNextActionEdit('');
-    setSelectedDeal('');
-    setSelectedContactIds([]);
-    setNextWorkflowAction('');
-    setSampleStatus('');
-    setKind('outbound_attempt');
-    setNoteOpen(false);
-    setConfirmSuccess(false);
-    setSaveError(null);
-    setPendingDealUpdate(null);
-    onClose();
-  };
-
-  const handleDealChange = (dealId: string) => {
-    const nextDeal = deals.find(item => item.id === dealId);
-    setSelectedDeal(dealId);
-    setBuyerWords('');
-    setNextWorkflowAction(nextDeal ? getWorkflowAction(nextDeal) : '');
-    setSampleStatus('');
-    setNextActionEdit('');
-    setPrefilledNextAction('');
-    setConfirmSuccess(false);
-    // A lane default belonged to the previous deal; a date Pat picked carries over.
-    if (!followupTouched) setFollowupDate('');
-    setFollowupChoice(!followupTouched || followupChoice === 'clear' ? 'keep' : followupChoice);
-    setSaveError(null);
-  };
-
-  const persistDealUpdate = async (request: NonNullable<typeof pendingDealUpdate>) => {
-    await crm.updateDealIfUnchanged(request.dealId, request.expectedUpdatedAt, request.updates);
-    await refresh();
-    logActivity({
-      type: 'edit',
-      entity: 'deal',
-      entityId: request.dealId,
-      label: request.label,
-      description: request.description,
-      undoPayload: request.before,
-    });
-  };
-
-  // Sentiment isn't asked for: the event (reached out / replied / note) is what counts.
-  const outcome: Meeting['outcome'] = null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
-
-    // The DEAL schedule is a separate, explicit decision: a lane that needs a date sets it,
-    // otherwise the follow-up choice is honoured exactly.
-    const scheduleError = laneRequiresDate ? null : validateScheduleIntent(scheduleIntent);
-    if (scheduleError) {
-      setSaveError(scheduleError);
-      return;
-    }
-
-    setSaving(true);
-    setSaveError(null);
-    let interactionSavedThisAttempt = false;
-
-    try {
-      if (pendingDealUpdate) {
-        await persistDealUpdate(pendingDealUpdate);
-        addToast('Touch logged');
-        resetAndClose();
-        return;
-      }
-
-      // One text box: the first line is the title, anything after it is the notes.
-      const [firstLine = '', ...rest] = notes.trim().split('\n');
-      const description = firstLine.trim() || autoTitle(kind, channel);
-      const summary = rest.join('\n').trim() || null;
-
-      const workflowUpdates = deal && selectedAction
-        ? buildInteractionWorkflowUpdate(deal, selectedAction, {
-            kind,
-            outcome,
-            interactionDescription: notes.trim() || description,
-            channel: type,
-            sampleStatus: sampleStatus || null,
-            testingDate: followupDate || null,
-            confirmSuccess,
-          })
-        : null;
-
-      // Scheduling rides in the SAME update as the lane move, so one write carries both and
-      // a partial save can never leave the deal's schedule and its lane disagreeing.
-      // A typed next action joins that write too; an empty field keeps the current one.
-      const typedNextAction = nextActionEdit.trim();
-      const dealPatch: Partial<Deal> = {
-        ...(workflowUpdates || {}),
-        ...(laneRequiresDate ? {} : scheduleUpdates),
-        ...(deal && typedNextAction && typedNextAction !== (deal.next_action ?? '').trim()
-          ? { next_action: typedNextAction }
-          : {}),
-        // A logged reply updates the saved verbatim reply: pasted words replace it,
-        // and a reply logged without words clears the now out-of-date one.
-        ...(deal && kind === 'customer_response' ? buyerReplyUpdate(deal.buyer_reply, buyerWords) : {}),
-      };
-
-      const selectedContacts = contacts.filter(contact => selectedContactIds.includes(contact.id));
-      const companyId = selectedContacts[0]?.company_id || deal?.company_id || initialCompanyId || null;
-
-      // Direction comes from the chosen event, never from the lane the deal moves to.
-      const direction: MeetingDirection = directionForEvent(kind);
-
-      await onSave({
-        description,
-        type,
-        date,
-        company_id: companyId,
-        contact_ids: selectedContactIds,
-        deal_id: selectedDeal || null,
-        product: deal?.product || 'Butter',
-        summary,
-        outcome,
-        followup_date: followupDate || null,
-        direction,
-      });
-      interactionSavedThisAttempt = true;
-
-      if (deal && Object.keys(dealPatch).length > 0) {
-        const onlyBuyerReply = Object.keys(dealPatch).every(key => key === 'buyer_reply');
-        const laneLabel =
-          workflowUpdates && selectedAction
-            ? `Interaction → ${WORKFLOW_BY_ID[selectedAction].shortLabel}`
-            : onlyBuyerReply
-              ? 'Buyer reply recorded'
-              : 'Interaction schedule updated';
-        const laneDescription = workflowUpdates
-          ? `${deal.client} moved after a confirmed interaction`
-          : onlyBuyerReply
-            ? `${deal.client} latest buyer reply updated by a logged interaction`
-            : `${deal.client} follow-up schedule updated by a logged interaction`;
-        const request = {
-          dealId: deal.id,
-          dealLabel: deal.client,
-          expectedUpdatedAt: deal.updated_at,
-          targetAction: workflowUpdates ? (selectedAction ?? null) : null,
-          updates: dealPatch,
-          before: {
-            workflow_action: dealAction,
-            stage: deal.stage,
-            sample_status: deal.sample_status || null,
-            nudge_stage: deal.nudge_stage || null,
-            followup_date: deal.followup_date,
-            next_action: deal.next_action,
-            last_outcome: deal.last_outcome,
-            buyer_reply: deal.buyer_reply ?? null,
-          },
-          label: laneLabel,
-          description: laneDescription,
-        };
-        setPendingDealUpdate(request);
-        await persistDealUpdate(request);
-      }
-
-      // Success is claimed only once the WHOLE action is durable: the interaction and, when the
-      // user chose one, the deal update. A half-save keeps the modal open with its retry.
-      addToast('Touch logged');
-      resetAndClose();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'The interaction could not be saved.';
-      setSaveError(interactionSavedThisAttempt
-        ? `Interaction saved, but the deal update was not confirmed. Retry the deal update. ${message}`
-        : message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const locked = saving || !!pendingDealUpdate;
-  const moreSummary = [
-    isChangingLane && selectedAction ? `→ ${WORKFLOW_BY_ID[selectedAction].shortLabel}` : null,
-    contactCount > 0 ? `${contactCount} contact${contactCount === 1 ? '' : 's'}` : null,
-    nextActionEdit.trim() ? 'new next action' : null,
-  ].filter(Boolean).join(' · ');
-  const title = deal?.client || company?.name || 'Log a touch';
-  const openDeals = deals
-    .filter(d => d.stage !== 'closed_won' && d.stage !== 'closed_lost')
-    // The account's own deals first when logging against an account.
-    .sort((a, b) => Number(b.company_id === initialCompanyId) - Number(a.company_id === initialCompanyId));
-
-  // The buyer's exact words — the only text Laya reads. "Paste reply" puts it first and focuses it.
-  const buyerWordsRow = kind === 'customer_response' && deal ? (
-    <Row label="Their reply">
-      <textarea
-        value={buyerWords}
-        onChange={e => setBuyerWords(e.target.value)}
-        rows={pasteReplyFirst ? 4 : 3}
-        autoFocus={pasteReplyFirst}
-        aria-label="Their exact words"
-        placeholder="Paste their reply exactly as they wrote it"
-        className="w-full resize-none rounded-xl border border-clay-hairline bg-transparent px-3.5 py-3 text-sm text-clay-ink placeholder:text-clay-muted focus:border-clay-ink/40 focus:outline-none focus:ring-2 focus:ring-clay-ink/10"
-      />
-      {deal.buyer_reply && !buyerWords.trim() && (
-        <p className="mt-1.5 text-xs text-clay-muted">
-          Leave it empty and the older saved reply is cleared, so Laya never judges an out-of-date message.
-        </p>
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={clsx(
+        'inline-flex min-h-11 items-center rounded-xl border px-3 text-sm transition-colors',
+        on ? 'border-clay-ink bg-clay-lavender/25 font-semibold text-clay-ink' : 'border-clay-hairline text-clay-body hover:border-clay-ink/30 hover:text-clay-ink',
+        focusRing,
       )}
-    </Row>
-  ) : null;
-
-  return (
-    <ModalShell
-      open={isOpen}
-      onClose={onClose}
-      lockDismiss={locked}
-      panelClassName="bg-white dark:bg-clay-card md:max-w-md md:rounded-2xl rounded-t-2xl shadow-2xl max-h-[92vh] flex flex-col"
     >
-      <form
-        ref={formRef}
-        onSubmit={handleSubmit}
-        onKeyDown={e => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            formRef.current?.requestSubmit();
-          }
-        }}
-        className="flex min-h-0 flex-1 flex-col"
-        aria-label={`Log a touch · ${title}`}
-      >
-        {/* Header: who and when. The deal is already known when opened from one. */}
-        <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3">
-          <div className="min-w-0">
-            <h2 className="truncate text-lg font-semibold text-clay-ink">{title === 'Log a touch' ? title : `Log · ${title}`}</h2>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-clay-muted">
-              {deal && <span>{deal.product} deal ·</span>}
-              {editingDate ? (
-                <input
-                  type="date"
-                  aria-label="Date of this touch"
-                  value={date}
-                  max={today}
-                  onChange={e => setDate(e.target.value || today)}
-                  onBlur={() => setEditingDate(false)}
-                  autoFocus
-                  className="rounded border border-clay-hairline bg-transparent px-1 text-sm text-clay-ink"
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setEditingDate(true)}
-                  aria-label="Change the date of this touch"
-                  className="inline-flex items-center gap-1 rounded hover:text-clay-ink"
-                >
-                  {date === today ? 'Today' : formatScheduleDate(date)}
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={locked}
-            aria-label="Close"
-            className="-mr-2 -mt-1 rounded-lg p-2 text-clay-muted hover:bg-clay-surface hover:text-clay-ink disabled:opacity-40"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <fieldset disabled={locked} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4 disabled:opacity-70">
-          {/* What happened: one segmented control; the event owns direction. */}
-          <div role="radiogroup" aria-label="What happened?" className="grid grid-cols-3 gap-2">
-            {KINDS.map(option => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={kind === option.value}
-                onClick={() => chooseKind(option.value)}
-                className={clsx(
-                  'h-10 rounded-lg border text-sm font-medium transition-colors',
-                  kind === option.value
-                    ? 'border-clay-ink bg-clay-ink text-clay-canvas'
-                    : 'border-clay-hairline text-clay-ink hover:border-clay-ink/30',
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-
-          {kind !== 'internal_note' && (
-            <div role="radiogroup" aria-label="Channel" className="flex flex-wrap gap-2">
-              {CHANNELS.filter(option => kind !== 'customer_response' || option.value !== 'meeting').map(option => (
-                <Chip key={option.value} selected={channel === option.value} onClick={() => setChannel(option.value)}>
-                  {option.icon}
-                  {option.label}
-                </Chip>
-              ))}
-            </div>
-          )}
-
-          {/* A reply is its own content: their words first, Pat's note only if he wants one. */}
-          {buyerWordsRow}
-
-          {buyerWordsRow && !noteOpen && !notes.trim() ? (
-            <button type="button" onClick={() => setNoteOpen(true)} className="text-sm text-clay-muted underline decoration-clay-hairline underline-offset-2 hover:text-clay-ink">
-              Add my own note
-            </button>
-          ) : (
-            <textarea
-              value={notes}
-              onChange={e => setNotes(e.target.value)}
-              rows={3}
-              autoFocus={noteOpen}
-              aria-label="What happened"
-              placeholder={buyerWordsRow ? 'Your summary (optional)' : 'What happened? (first line becomes the title)'}
-              className="w-full resize-none rounded-xl border border-clay-hairline bg-transparent px-3.5 py-3 text-sm text-clay-ink placeholder:text-clay-muted focus:border-clay-ink/40 focus:outline-none focus:ring-2 focus:ring-clay-ink/10"
-            />
-          )}
-
-          {!selectedDealId && (
-            <Row label="Deal">
-              <select
-                aria-label="Linked deal"
-                value={selectedDeal}
-                onChange={e => handleDealChange(e.target.value)}
-                className="h-9 w-full rounded-lg border border-clay-hairline bg-transparent px-3 text-sm text-clay-ink focus:outline-none focus:ring-2 focus:ring-clay-ink/10"
-              >
-                <option value="">No deal</option>
-                {openDeals.map(d => (
-                  <option key={d.id} value={d.id}>{d.client} · {d.product}</option>
-                ))}
-              </select>
-            </Row>
-          )}
-
-          {/* One follow-up date: picking one sets the deal's next follow-up. */}
-          <Row
-            label={laneRequiresDate
-              ? `Date for ${WORKFLOW_BY_ID[selectedAction!].shortLabel}`
-              : `Next follow-up${deal?.followup_date ? ` · now ${shortDate(deal.followup_date)}` : ''}`}
-            hint={followupHint}
-          >
-            <div role="radiogroup" aria-label="Next follow-up" className="flex flex-wrap gap-2">
-              {!laneRequiresDate && deal?.followup_date && (
-                <Chip selected={followupChoice === 'keep'} onClick={() => chooseFollowup('keep')}>Keep</Chip>
-              )}
-              {quickDates.map(q => (
-                <Chip
-                  key={q.label}
-                  selected={followupChoice === 'pick' && followupDate === q.date}
-                  onClick={() => chooseFollowup('pick', q.date)}
-                  ariaLabel={`${q.label} (${formatScheduleDate(q.date)})`}
-                >
-                  {q.label}
-                </Chip>
-              ))}
-              <Chip
-                selected={followupChoice === 'pick' && !isQuickDate}
-                onClick={() => chooseFollowup('pick', isQuickDate ? '' : followupDate)}
-                ariaLabel="Pick date"
-              >
-                {followupChoice === 'pick' && !isQuickDate && followupDate ? shortDate(followupDate) : 'Pick…'}
-              </Chip>
-              {!laneRequiresDate && kind !== 'customer_response' && (
-                // With a saved date, None clears it; without one, None simply keeps there being none.
-                <Chip
-                  selected={deal?.followup_date ? followupChoice === 'clear' : followupChoice === 'keep'}
-                  onClick={() => chooseFollowup(deal?.followup_date ? 'clear' : 'keep')}
-                >
-                  None
-                </Chip>
-              )}
-            </div>
-            {followupChoice === 'pick' && !isQuickDate && (
-              <input
-                type="date"
-                aria-label="Next follow-up date"
-                value={followupDate}
-                min={today}
-                onChange={e => { setFollowupTouched(true); setFollowupChoice('pick'); setFollowupDate(e.target.value); }}
-                className="mt-2 h-9 w-full rounded-lg border border-clay-hairline bg-transparent px-3 text-sm text-clay-ink focus:outline-none focus:ring-2 focus:ring-clay-ink/10"
-              />
-            )}
-            {kind === 'customer_response' && !laneRequiresDate && deal?.followup_date && followupChoice === 'pick' && !isQuickDate && (
-              <button type="button" onClick={() => chooseFollowup('clear')} className="mt-1.5 text-xs text-clay-muted underline decoration-clay-hairline underline-offset-2 hover:text-clay-ink">
-                Remove the follow-up date instead
-              </button>
-            )}
-            {kind === 'customer_response' && followupChoice === 'clear' && (
-              <p className="mt-1.5 text-xs text-clay-muted">The follow-up date will be removed.</p>
-            )}
-            {suggestedDays !== null && (
-              <p data-followup-suggested className="mt-1.5 text-xs text-clay-muted">
-                This deal has no follow-up date, so it will not come back on its own.{' '}
-                <button type="button" className="underline decoration-clay-hairline underline-offset-2 hover:text-clay-ink"
-                  onClick={() => chooseFollowup('pick', addDaysToDateKey(today, suggestedDays))}>
-                  Set +{suggestedDays} days
-                </button>
-              </p>
-            )}
-            {laneRequiresDate && !followupDate && (
-              <p className="mt-1.5 text-xs text-clay-muted">No date picked: the deal keeps its current follow-up.</p>
-            )}
-          </Row>
-
-          {/* Rarely needed: who was involved and the deal's next action. */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setMoreOpen(open => !open)}
-              aria-expanded={moreOpen}
-              className="flex w-full items-center gap-1.5 text-sm text-clay-muted hover:text-clay-ink"
-            >
-              <ChevronRight className={clsx('h-4 w-4 transition-transform', moreOpen && 'rotate-90')} />
-              <span>More: move lane, contacts, next action</span>
-              {moreSummary && <span className="ml-auto truncate font-normal text-clay-ink">{moreSummary}</span>}
-            </button>
-            {moreOpen && (
-              <div className="mt-3 space-y-4">
-                {/* Stage: nothing moves unless chosen. Notes never move the journey. */}
-                {deal && dealAction && laneTargets.length > 0 && (
-                  <Row label="Stage">
-                    <div role="radiogroup" aria-label="Deal stage after this touch" className="flex flex-wrap gap-2">
-                      <Chip
-                        selected={selectedAction === dealAction}
-                        onClick={() => chooseLane(dealAction)}
-                        ariaLabel={`Keep current stage · ${WORKFLOW_BY_ID[dealAction].shortLabel}`}
-                      >
-                        Stay in {WORKFLOW_BY_ID[dealAction].shortLabel}
-                      </Chip>
-                      {laneTargets.map(option => (
-                        <Chip
-                          key={option.target}
-                          selected={selectedAction === option.target}
-                          tone="border-clay-teal bg-clay-mint/20 text-clay-teal"
-                          onClick={() => chooseLane(option.target)}
-                          ariaLabel={option.label}
-                        >
-                          <ArrowRight className="h-3 w-3" />
-                          {WORKFLOW_BY_ID[option.target].shortLabel}
-                        </Chip>
-                      ))}
-                    </div>
-
-                    {selectedAction === 'sample' && isChangingLane && (
-                      <div role="radiogroup" aria-label="Sample status" className="mt-2 flex flex-wrap gap-2">
-                        {SAMPLE_STATUS_OPTIONS.map(option => (
-                          <Chip key={option.value} selected={sampleStatus === option.value} onClick={() => setSampleStatus(option.value)}>
-                            {option.label}
-                          </Chip>
-                        ))}
-                      </div>
-                    )}
-
-                    {selectedAction === 'success' && isChangingLane && (
-                      <label className="mt-2 flex items-center gap-2 text-sm text-clay-body">
-                        <input
-                          type="checkbox"
-                          checked={confirmSuccess}
-                          onChange={e => setConfirmSuccess(e.target.checked)}
-                          className="h-4 w-4 accent-clay-ink"
-                        />
-                        Confirm this deal is won
-                      </label>
-                    )}
-                  </Row>
-                )}
-                {deal && (
-                  <Row label="Next action on this deal">
-                    <input
-                      aria-label="Next action on this deal"
-                      type="text"
-                      value={nextActionEdit}
-                      onChange={e => setNextActionEdit(e.target.value)}
-                      placeholder={deal.next_action ? `Keep: ${deal.next_action}` : 'Start with a verb: call, send, ask…'}
-                      className="h-9 w-full rounded-lg border border-clay-hairline bg-transparent px-3 text-sm text-clay-ink placeholder:text-clay-muted focus:outline-none focus:ring-2 focus:ring-clay-ink/10"
-                    />
-                  </Row>
-                )}
-                <ContactPicker
-                  contacts={contacts}
-                  companies={companies}
-                  selectedCompanyId={deal?.company_id ?? initialCompanyId}
-                  selectedIds={selectedContactIds}
-                  onChange={setSelectedContactIds}
-                />
-              </div>
-            )}
-          </div>
-
-          {pendingDealUpdate && !saveError && (
-            <div className="flex items-start gap-2 rounded-lg border border-clay-ochre/30 bg-clay-ochre/10 px-3 py-2.5 text-xs text-clay-ochre" role="status">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>The interaction is saved. Finish the deal update before closing.</span>
-            </div>
-          )}
-
-          {saveError && (
-            <div className="flex items-start gap-2 rounded-lg border border-clay-error/30 bg-clay-error/10 px-3 py-2.5 text-xs text-clay-error" role="alert">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{saveError}</span>
-            </div>
-          )}
-        </fieldset>
-
-        <div className="flex justify-end px-5 pb-5 pt-1">
-          <button
-            type="submit"
-            disabled={saving}
-            title="Save (⌘ Enter)"
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-clay-ink px-5 text-sm font-medium text-clay-canvas hover:opacity-90 disabled:opacity-60"
-          >
-            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-            {saving ? 'Saving…' : pendingDealUpdate ? 'Retry deal update' : 'Save'}
-          </button>
-        </div>
-      </form>
-    </ModalShell>
+      {children}
+    </button>
   );
 }
