@@ -16,7 +16,7 @@ import { Building2 } from 'lucide-react';
 import type { Company, Contact, Deal, Meeting } from '@/types/crm';
 import * as crm from '@/lib/crm';
 import RecentChanges from '@/components/RecentChanges';
-import { TOUCH_ART, type DrawingName } from '@/components/art/Drawing';
+import { APP_ART, TOUCH_ART, type DrawingName } from '@/components/art/Drawing';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import { useCelebrate } from '@/components/game/Celebrate';
@@ -48,6 +48,7 @@ import type { TodaysLeads } from '@/utils/prospecting';
 import type { ThisWeekQueue as Queue } from '@/utils/this-week-queue';
 import { QUICK, type QuickKind } from '@/utils/quick-log';
 import { unansweredChaseCount } from '@/utils/interaction-event';
+import { mainChannel } from '@/utils/main-channel';
 import { WAITING_KINDS, buildQuestSeeds, shortDate, type SeedChannel } from '@/utils/quests';
 
 interface ThisWeekQueueProps {
@@ -74,8 +75,14 @@ interface ThisWeekQueueProps {
 }
 
 /** The icon for a step's channel (utils/quests.ts names them). */
-const CHANNEL_ART: Record<Exclude<SeedChannel['key'], 'route'>, DrawingName> = {
+const CHANNEL_ART: Record<Exclude<SeedChannel['key'], 'route' | 'app'>, DrawingName> = {
   call: 'call', email: 'email', message: 'dm', meeting: 'visit', sample: 'sample', regular: 'person', funding: 'bank',
+};
+
+const channelArt = (channel: SeedChannel): DrawingName => {
+  if (channel.key === 'app') return APP_ART[channel.app];
+  if (channel.key === 'route') return channel.app ? APP_ART[channel.app] : TOUCH_ART[channel.routeType];
+  return CHANNEL_ART[channel.key];
 };
 
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
@@ -167,7 +174,7 @@ export default function ThisWeekQueue({
   const { closeDown, busy: closeBusy } = useCloseDown();
   const seeds = useMemo(() => buildQuestSeeds({
     waitingOnYou, queue: { overdue, dueThisWeek, needsDate, checkIns }, leads, growth, today, dealsById,
-    companyName: id => (id ? companiesById.get(id)?.name : null), ctx, heldDealIds,
+    companyName: id => (id ? companiesById.get(id)?.name : null), mainChannel: id => mainChannel(id ? companiesById.get(id) : null), ctx, heldDealIds,
   }), [waitingOnYou, overdue, dueThisWeek, needsDate, checkIns, leads, growth, today, dealsById, companiesById, ctx, heldDealIds]);
 
   // Write: the deal panel's message box, opened under the row. "Sent it, log" logs the step
@@ -206,9 +213,7 @@ export default function ThisWeekQueue({
   const quests = useMemo(() => seeds.map((seed): QuestView => {
     const { source } = seed;
     const logoUrl = source.type === 'lead' ? source.lead.company.logo_url : seed.companyId ? companiesById.get(seed.companyId)?.logo_url : null;
-    const channel = seed.channel
-      ? { art: seed.channel.key === 'route' ? TOUCH_ART[seed.channel.routeType] : CHANNEL_ART[seed.channel.key], label: seed.channel.label }
-      : null;
+    const channel = seed.channel ? { art: channelArt(seed.channel), label: seed.channel.label } : null;
     const base = { ...seed, logoUrl, channel, busy: quickBusy === seed.key };
     const label = seed.quick ? QUICK[seed.quick.primary].label : 'Done';
 

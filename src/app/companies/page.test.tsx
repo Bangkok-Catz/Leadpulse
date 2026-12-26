@@ -105,6 +105,26 @@ describe('Accounts page', () => {
     expect(rowNames()).toHaveLength(3);
   });
 
+  it('finds accounts by channel, by handle, and the ones with no channel yet', () => {
+    setCrm();
+    crm.value.companies = [company('c1', 'Sunshine Market', { main_channel: 'line' }), company('c2', 'Haoma'), company('c3', 'Gallo')];
+    crm.value.contacts = [contact('p1', 'Nink', 'c1', { email: 'nink@sunshine.test' }), contact('p2', 'Oil', 'c2', { instagram: 'oiltest', line: '@oil' })];
+    render(<AccountsPage />);
+    const pick = (value: string) => fireEvent.change(screen.getByLabelText('Filter by main channel'), { target: { value } });
+
+    pick('line');
+    expect(rowNames()).toEqual(['Open account Haoma', 'Open account Sunshine Market']);
+    pick('email');
+    expect(screen.getByText('No accounts on Email.')).toBeTruthy();
+    pick('unset');
+    expect(rowNames()).toEqual(['Open account Gallo', 'Open account Haoma']);
+    expect(screen.getAllByLabelText('Main channel for Haoma').length).toBeGreaterThan(0);
+
+    pick('all');
+    fireEvent.change(screen.getByPlaceholderText('Search accounts or people…'), { target: { value: '@oiltest' } });
+    expect(rowNames()).toEqual(['Open account Haoma']);
+  });
+
   it('shows how many proposals wait for review', async () => {
     profile.waiting = [{ company_id: 'c1' }, { company_id: 'c1' }, { company_id: null }];
     setCrm();

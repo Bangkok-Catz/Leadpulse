@@ -10,6 +10,7 @@ import { useCrm } from '@/components/CrmProvider';
 import * as crm from '@/lib/crm';
 import { resizeImageToSquare, validateLogoFile } from '@/lib/image';
 import AccountMarketChip from '@/components/AccountMarketChip';
+import MainChannelChip from '@/components/channel/MainChannelChip';
 import CompanyLogo from '@/components/CompanyLogo';
 import WebsiteFill from '@/components/WebsiteFill';
 import EntityAvatar from '@/components/EntityAvatar';
@@ -497,6 +498,7 @@ export default function CompanyDetail({ company, onClose, onSaved, contacts, com
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <span className="rounded bg-clay-card px-1.5 py-0.5 text-[11px] text-clay-body">{COMPANY_STATUS_LABELS[company.status]}</span>
                 <AccountMarketChip company={company} call={accountMarket(company, companyContacts)} />
+                <MainChannelChip company={company} />
                 {parentCompany && (
                   onOpenCompany ? (
                     <button type="button" onClick={() => onOpenCompany(parentCompany.id)} className={linkChip}>

@@ -7,14 +7,19 @@ import { readBaht } from './baht';
 import { deriveDealIdentity } from './dealLabel';
 import { stageFromWorkflow } from './deal-workflow';
 import { lanePrefill } from './lane-playbook';
+import { CHANNEL_WORD, mainChannel } from './main-channel';
 
 export type NewDeal = Omit<Deal, 'id' | 'created_at' | 'updated_at'>;
 export type ProductPick = 'Butter' | 'Condensed Milk' | 'Both' | 'other';
 
 /** The next step a new deal starts with, until Pat types one. */
-export function firstStep(lane: DealWorkflowAction, company: Pick<Company, 'last_contact_date'> | undefined): string {
+export function firstStep(lane: DealWorkflowAction, company: Pick<Company, 'last_contact_date' | 'main_channel'> | undefined): string {
   if (lane !== 'outreach') return lanePrefill({ followup_date: null }, lane, '2000-01-01').nextAction ?? '';
-  return company?.last_contact_date ? 'Send a message' : 'Send the first message';
+  const met = Boolean(company?.last_contact_date);
+  const channel = mainChannel(company);
+  if (channel === 'phone') return 'Call them';
+  if (channel === 'email') return met ? 'Send an email' : 'Send the first email';
+  return `${met ? 'Send a message' : 'Send the first message'}${channel ? ` on ${CHANNEL_WORD[channel]}` : ''}`;
 }
 
 /** The date it starts with: today for a first message, the lane's own default further along. */

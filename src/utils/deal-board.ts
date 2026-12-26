@@ -26,6 +26,8 @@ export function capLane<T>(items: T[], expanded: boolean, cap: number = LANE_CAR
 export interface DealBoardFilters {
   attention: BoardAttentionFilter;
   search: string;
+  /** deal ids whose people match the search by name, number or handle (find-account.ts) */
+  searchPeopleIds?: ReadonlySet<string>;
   product: string | 'all';
   priority: Deal['priority'] | 'all';
   today: string;
@@ -250,7 +252,7 @@ export function filterAndSortBoardDeals(deals: Deal[], filters: DealBoardFilters
 
     if (search) {
       const searchable = `${deal.client} ${deal.title}`.toLocaleLowerCase();
-      if (!searchable.includes(search)) return false;
+      if (!searchable.includes(search) && !filters.searchPeopleIds?.has(deal.id)) return false;
     }
 
     if (filters.product !== 'all' && deal.product !== filters.product) return false;
@@ -276,10 +278,11 @@ export function filterAndSortBoardDeals(deals: Deal[], filters: DealBoardFilters
  * Backs the "Search all deals" escape: a deal that exists but is filtered out must never look
  * missing, and the query is preserved across the switch. An empty query matches nothing.
  */
-export function findDealsMatchingSearch(deals: Deal[], search: string, today: string): Deal[] {
+export function findDealsMatchingSearch(deals: Deal[], search: string, today: string, searchPeopleIds?: ReadonlySet<string>): Deal[] {
   if (!search.trim()) return [];
   return filterAndSortBoardDeals(deals, {
     search,
+    searchPeopleIds,
     attention: 'all',
     product: 'all',
     priority: 'all',

@@ -37,6 +37,22 @@ describe('bestRoute names the app', () => {
   });
 });
 
+describe('bestRoute on the main channel', () => {
+  const owner = contact('o', 'a', { name: 'Khun May', job_title: 'Owner', phone: '0812345678' });
+  it('goes by the main channel ahead of the ways it would have guessed', () => {
+    const c = company('a', { main_channel: 'instagram', address: 'Ari, Bangkok' });
+    expect(bestRoute(c, [owner, route('a', { line: '@a', instagram: 'atest' })])).toMatchObject({ kind: 'shop', type: 'dm', channel: 'instagram', label: 'Shop Instagram · ask for Khun May' });
+    const staff = contact('s', 'a', { name: 'Ben', job_title: 'Barista', instagram: 'bentest' } as Partial<Contact>);
+    expect(bestRoute(c, [owner, staff])).toMatchObject({ kind: 'owner', channel: 'instagram', contact: { id: 's' }, label: 'Ben · Instagram' });
+  });
+
+  it('still goes by it when no handle is saved', () => {
+    const c = company('a', { main_channel: 'line' });
+    expect(bestRoute(c, [owner])).toMatchObject({ kind: 'owner', type: 'dm', channel: 'line', contact: { id: 'o' }, label: 'May · LINE' });
+    expect(bestRoute(c, [])).toMatchObject({ kind: 'shop', contact: null, label: 'Shop LINE · ask for the owner' });
+  });
+});
+
 describe('touch plan', () => {
   it('spaces touches 2, 5, 7 and 7 days apart, and a later date Pat set wins', () => {
     expect(nextDue(0, null, null, today)).toBe(today);

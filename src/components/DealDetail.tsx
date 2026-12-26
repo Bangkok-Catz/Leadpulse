@@ -45,6 +45,7 @@ import CompanyLogo from '@/components/CompanyLogo';
 import ExitDealModal, { ExitDealPayload } from '@/components/ExitDealModal';
 import ConsignmentRow from '@/components/ConsignmentRow';
 import AccountSourceField from '@/components/AccountSourceField';
+import MainChannelChip from '@/components/channel/MainChannelChip';
 import StakeholderMiniMap from '@/components/StakeholderMiniMap';
 import LayaScoreCard from '@/components/LayaScoreCard';
 import DealFactsPanel from '@/components/DealFactsPanel';
@@ -613,6 +614,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
                     {deal.sample_status === 'sent' ? 'Sample sent' : 'Received by client'}
                   </span>
                 )}
+                {dealCompany && <MainChannelChip company={dealCompany} />}
                 {lastTouch && (
                   <span className="ml-auto inline-flex items-center gap-1.5 text-clay-muted" title={`Last touch: ${MEETING_TYPE_LABELS[lastTouch.type]}`}>
                     <Drawing name={lastTouch.direction === 'inbound' ? 'reply' : TOUCH_ART[lastTouch.type]} className="h-4 w-4 text-clay-ink" />

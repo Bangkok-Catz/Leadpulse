@@ -137,6 +137,28 @@ describe('find or add', () => {
     expect(screen.queryByRole('button', { name: 'Add from this link' })).toBeNull();
   });
 
+  it('saves where you talk, the handle and where they came from', async () => {
+    open();
+    type('Brand New Place');
+    tap('Add Brand New Place');
+    tap('Instagram');
+    fireEvent.change(screen.getByLabelText('Instagram name'), { target: { value: '@brandnewtest' } });
+    fireEvent.change(screen.getByLabelText('Where they came from'), { target: { value: 'referral' } });
+    tap('Add only');
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith('Brand New Place added'));
+    expect((crm.value.createCompany as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ main_channel: 'instagram', acquisition_source: 'referral' });
+    expect(crm.value.createContact).toHaveBeenCalledWith(expect.objectContaining({ instagram: 'brandnewtest', identity_quality: 'company_route', notes: null }));
+  });
+
+  it('shows only the accounts on an app, and carries it into adding one', () => {
+    open();
+    tap('WhatsApp');
+    expect(screen.getByText('No one on WhatsApp yet.')).toBeTruthy();
+    type('Brand New Place');
+    tap('Add Brand New Place');
+    expect(screen.getByRole('button', { name: 'WhatsApp' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('keeps the form when adding fails', async () => {
     crm.value.createCompany = vi.fn().mockRejectedValue(new Error('no connection'));
     open();

@@ -15,6 +15,7 @@ import { useCrm } from '@/components/CrmProvider';
 import { DATE_NOT_SAVED, useLoggedNote } from '@/components/LoggedNote';
 import { useToast } from '@/components/ToastProvider';
 import { TOUCH_ART } from '@/components/art/Drawing';
+import MainChannelChip from '@/components/channel/MainChannelChip';
 import * as crm from '@/lib/crm';
 import { contactDatesBefore } from '@/lib/undo-touch';
 import { buildCloseUpdate } from '@/utils/deal-close';
@@ -58,6 +59,7 @@ export function LeadTools({ lead, today, busy, onPark, onClosedDown }: {
     <div data-testid="lead-tools">
       <p className="text-xs text-clay-body"><Dots done={lead.touches} />{touchLabel(lead.next, route)}{lead.lastTouch ? ` · last touch ${day(lead.lastTouch)}` : ''}</p>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <MainChannelChip company={company} />
         <button type="button" className={btn} disabled={busy} onClick={() => onPark(lead, 'not_now')}>Not now · back {day(notNowDate(today))}</button>
         <button type="button" className={btn} disabled={busy} onClick={() => onPark(lead, 'not_fit')}>Not a fit</button>
         {onClosedDown && <button type="button" className={btn} disabled={busy} onClick={() => onClosedDown(lead)}>Closed down</button>}

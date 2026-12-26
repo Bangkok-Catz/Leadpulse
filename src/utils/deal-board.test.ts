@@ -63,6 +63,9 @@ describe('business-calendar due dates and the search escape', () => {
     expect(findDealsMatchingSearch(pool, 'Later', today).map(d => d.client)).toEqual(['Later Cafe']);
     expect(findDealsMatchingSearch(pool, '  ', today)).toEqual([]);
     expect(findDealsMatchingSearch(pool, 'Nothing Here', today)).toEqual([]);
+    // Found by one of its people instead of its name.
+    const found = findDealsMatchingSearch(pool, 'Nothing Here', today, new Set([pool[0].id]));
+    expect(found.map(d => d.id)).toEqual([pool[0].id]);
   });
 });
 
