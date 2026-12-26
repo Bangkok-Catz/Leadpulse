@@ -11,6 +11,7 @@
 //   unrelated background change can never be reverted by this editor.
 // - Nothing edited means nothing written: an empty payload is a no-op, never a success.
 import type { Deal, DealWorkflowAction, SampleStatus } from '@/types/crm';
+import { readBaht } from '@/utils/baht';
 import { getWorkflowAction, stageFromWorkflow } from '@/utils/deal-workflow';
 
 export interface DealEditDraft {
@@ -119,10 +120,10 @@ export function buildDealEditPayload({
   if (touched('priority')) payload.priority = draft.priority;
 
   if (touched('value')) {
-    const trimmed = draft.value.trim();
-    const parsed = parseFloat(trimmed);
-    // Blank stays blank (unknown) — never 0.
-    payload.value = trimmed === '' ? null : Number.isFinite(parsed) ? parsed : null;
+    const typed = readBaht(draft.value);
+    // Blank stays blank (unknown) — never 0. An amount that can't be read is not written at
+    // all; the panel stops the save and says so.
+    if (typed.ok) payload.value = typed.value;
   }
 
   if (laneChanged) {

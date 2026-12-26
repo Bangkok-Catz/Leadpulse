@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Company, Contact, Deal, Meeting } from '@/types/crm';
 import * as crm from '@/lib/crm';
+import { MARKED_WON_LABEL } from '@/utils/deal-close';
 
 export type ActivityType = 'quick_action' | 'edit' | 'create' | 'delete' | 'restore' | 'merge';
 
@@ -195,6 +196,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         lost_reason: el.lost_reason || null,
         park_reason: el.park_reason || null,
         won_note: el.won_note || null,
+        close_date: el.close_date ?? null,
         kept_at: el.kept_at ?? null,
         created_at: el.created_at || new Date().toISOString(),
         updated_at: el.updated_at || new Date().toISOString(),
@@ -295,6 +297,8 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         await crm.softDelete(table, activity.entityId!);
       } else if (activity.entity === 'deal' && activity.entityId) {
         await crm.updateDeal(activity.entityId, activity.undoPayload);
+        // Marking a deal won may also have recorded its order: undo takes back both.
+        if (activity.label === MARKED_WON_LABEL) await crm.removeOrderForClosedDeal(activity.entityId);
       } else if (activity.entity === 'company' && activity.entityId) {
         await crm.updateCompany(activity.entityId, activity.undoPayload);
       }

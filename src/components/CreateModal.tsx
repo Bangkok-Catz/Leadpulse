@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Company, Contact, Deal, DealWorkflowAction, PRODUCT_OPTIONS, COMPANY_STATUS_LABELS, CONTACT_STATUS_LABELS, MEETING_TYPE_LABELS } from '@/types/crm';
-import { X, Save, Building2, Users, Kanban, Calendar, Mail, MessageCircle, Phone } from 'lucide-react';
+import { X, Save, Loader2, Building2, Users, Kanban, Calendar, Mail, MessageCircle, Phone } from 'lucide-react';
 import LinkFill from '@/components/LinkFill';
 import { existingAccount, leadNotes, leadRoute, type LeadRoute } from '@/utils/lead-apply';
 import type { PageLead } from '@/utils/page-extract';
@@ -11,6 +11,8 @@ import { NUDGE_OPTIONS, SAMPLE_STATUS_OPTIONS, WORKFLOW_BY_ID, WORKFLOW_LANES } 
 import { deriveDealIdentity } from '@/utils/dealLabel';
 import ContactFields, { EMPTY_CONTACT_FIELDS, contactFieldsForSave, contactFieldsProblem, type ContactFieldValues } from '@/components/ContactFields';
 import ModalShell from '@/components/motion/ModalShell';
+import { readBaht } from '@/utils/baht';
+import { businessDateKey } from '@/utils/business-time';
 import { ACQUISITION_SOURCE_OPTIONS, DEAL_FORM_SOURCE_KEY, normalizeAcquisition } from '@/utils/acquisition-source';
 
 type ModalType = 'company' | 'contact' | 'deal' | 'meeting';
@@ -33,6 +35,9 @@ interface CreateModalProps {
 export default function CreateModal({ isOpen, onClose, onSave, type, companies = [], contacts = [], deals = [], initialValues, initialLink }: CreateModalProps) {
   const [form, setForm] = useState<Record<string, any>>(() => ({ ...getInitialState(type), ...initialValues }));
   const [error, setError] = useState<string | null>(null);
+  // One save at a time: a second tap on Save must not add the same thing twice.
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   // After a save was tried, the contact fields say what is missing.
   const [triedSave, setTriedSave] = useState(false);
 
@@ -49,7 +54,7 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
       case 'contact': return { name: '', identity_quality: 'unknown', outreach_language: 'autodetect', email: '', phone: '', phone_second: '', line: '', instagram: '', whatsapp: '', job_title: '', company_id: '', status: 'uncontacted', notes: '' };
       // title + client are auto-derived from Product + Company on submit (no manual entry)
       case 'deal': return { stage: 'research', product: 'Butter', company_id: '', contact_ids: [] as string[], value: '', priority: 'medium', next_action: '', draft_primary_ask: '', followup_date: '', workflow_action: 'outreach', nudge_stage: '', sample_status: '', notes: '' };
-      case 'meeting': return { description: '', type: 'call', date: new Date().toISOString().split('T')[0], company_id: '', contact_ids: [] as string[], deal_id: '', product: 'Butter', summary: '', outcome: '', followup_date: '' };
+      case 'meeting': return { description: '', type: 'call', date: businessDateKey(), company_id: '', contact_ids: [] as string[], deal_id: '', product: 'Butter', summary: '', outcome: '', followup_date: '' };
     }
   }
 
@@ -83,7 +88,13 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingRef.current) return;
+    const dealValue = readBaht(form.value);
     if (type === 'deal') {
+      if (!dealValue.ok) {
+        setError(dealValue.error);
+        return;
+      }
       const laneError = validateDealWorkflow(form);
       if (laneError) {
         setError(laneError);
@@ -104,7 +115,7 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
     if (cleaned.tags) cleaned.tags = cleaned.tags.split(',').map((t: string) => t.trim()).filter(Boolean);
     if (type === 'company') Object.assign(cleaned, normalizeAcquisition(cleaned));
     if (type === 'deal') {
-      cleaned.value = cleaned.value === '' || cleaned.value == null ? null : parseFloat(cleaned.value) || null;
+      cleaned.value = (dealValue.ok && dealValue.value) || null;
       delete cleaned.notes;
       // Auto-derive title + client from Product + Company (or Contact) — no manual text entry.
       const co = companies.find((c) => c.id === cleaned.company_id);
@@ -122,12 +133,17 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
         }
       }
     }
+    savingRef.current = true;
+    setSaving(true);
     try {
       await onSave(cleaned);
       setForm(getInitialState(type));
       onClose();
     } catch (err: any) {
       setError('Could not save: ' + (err?.message || 'Unknown error'));
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -154,6 +170,7 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
     <ModalShell
       open={isOpen}
       onClose={onClose}
+      lockDismiss={saving}
       panelClassName="bg-white dark:bg-clay-card md:max-w-lg md:rounded-2xl rounded-t-2xl shadow-2xl max-h-[90vh] overflow-y-auto"
     >
       <>
@@ -163,7 +180,7 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
             <div className="w-9 h-9 rounded-lg bg-clay-ink text-clay-canvas flex items-center justify-center">{icons[type]}</div>
             <h2 className="text-lg font-semibold text-clay-ink">{titles[type]}</h2>
           </div>
-          <button onClick={onClose} className="text-clay-muted hover:text-clay-ink p-2 -mr-2">
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Close" className="text-clay-muted hover:text-clay-ink p-2 -mr-2 disabled:opacity-40">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -241,7 +258,7 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
                   <p className="col-span-2 -mt-2 text-xs text-clay-muted">Saved on {dealCompany.name}; every deal with them shares it.</p>
                 </div>
               )}
-              <Field label="Value (THB)" name="value" value={form.value} onChange={handleChange} placeholder="e.g., 50000" />
+              <Field label="Value (THB)" name="value" value={form.value} onChange={handleChange} inputMode="decimal" placeholder="e.g., 50,000" />
               <div>
                 <Select label="Action Lane" name="workflow_action" value={form.workflow_action} onChange={handleWorkflowChange} options={WORKFLOW_LANES.map(lane => ({ value: lane.id, label: lane.label }))} />
                 <p className="text-xs text-clay-muted mt-1">{WORKFLOW_BY_ID[form.workflow_action as DealWorkflowAction]?.description}</p>
@@ -283,10 +300,10 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
           {/* Actions */}
           {error && <div className="rounded-lg bg-clay-error/10 px-3 py-2 text-sm text-clay-error">{error}</div>}
           <div className="flex items-center gap-3 pt-2 pb-4">
-            <button type="submit" className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-clay-ink text-clay-canvas text-sm font-medium rounded-lg motion-press min-h-[48px]">
-              <Save className="w-4 h-4" /> Save
+            <button type="submit" disabled={saving} className="disabled:opacity-60 flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-clay-ink text-clay-canvas text-sm font-medium rounded-lg motion-press min-h-[48px]">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} {saving ? 'Saving…' : 'Save'}
             </button>
-            <button type="button" onClick={onClose} className="px-4 py-3 bg-clay-card text-clay-ink text-sm font-medium rounded-lg motion-press min-h-[48px]">Cancel</button>
+            <button type="button" onClick={onClose} disabled={saving} className="disabled:opacity-60 px-4 py-3 bg-clay-card text-clay-ink text-sm font-medium rounded-lg motion-press min-h-[48px]">Cancel</button>
           </div>
         </form>
       </>
@@ -313,29 +330,32 @@ function RouteChip({ icon, text }: { icon: React.ReactNode; text: string }) {
   );
 }
 
-function Field({ label, name, value, onChange, type = 'text', required, placeholder }: { label: string; name: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; type?: string; required?: boolean; placeholder?: string }) {
+function Field({ label, name, value, onChange, type = 'text', required, placeholder, inputMode }: { label: string; name: string; value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; type?: string; required?: boolean; placeholder?: string; inputMode?: 'decimal' }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm font-medium text-clay-body mb-1">{label}</label>
-      <input type={type} name={name} value={value} onChange={onChange} required={required} placeholder={placeholder} className="w-full px-3 py-3 border border-clay-hairline rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-clay-ink bg-white dark:bg-clay-card text-clay-ink" />
+      <label htmlFor={id} className="block text-sm font-medium text-clay-body mb-1">{label}</label>
+      <input id={id} type={type} inputMode={inputMode} name={name} value={value} onChange={onChange} required={required} placeholder={placeholder} className="w-full px-3 py-3 border border-clay-hairline rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-clay-ink bg-white dark:bg-clay-card text-clay-ink" />
     </div>
   );
 }
 
 function TextArea({ label, name, value, onChange, rows = 3, placeholder }: { label: string; name: string; value: string; onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void; rows?: number; placeholder?: string }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm font-medium text-clay-body mb-1">{label}</label>
-      <textarea name={name} value={value} onChange={onChange} rows={rows} placeholder={placeholder} className="w-full px-3 py-3 border border-clay-hairline rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-clay-ink resize-none bg-white dark:bg-clay-card text-clay-ink" />
+      <label htmlFor={id} className="block text-sm font-medium text-clay-body mb-1">{label}</label>
+      <textarea id={id} name={name} value={value} onChange={onChange} rows={rows} placeholder={placeholder} className="w-full px-3 py-3 border border-clay-hairline rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-clay-ink resize-none bg-white dark:bg-clay-card text-clay-ink" />
     </div>
   );
 }
 
 function Select({ label, name, value, onChange, options }: { label: string; name: string; value: string; onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void; options: { value: string; label: string }[] }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-sm font-medium text-clay-body mb-1">{label}</label>
-      <select name={name} value={value} onChange={onChange} className="w-full px-3 py-3 border border-clay-hairline rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-clay-ink bg-white dark:bg-clay-card text-clay-ink">
+      <label htmlFor={id} className="block text-sm font-medium text-clay-body mb-1">{label}</label>
+      <select id={id} name={name} value={value} onChange={onChange} className="w-full px-3 py-3 border border-clay-hairline rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-clay-ink bg-white dark:bg-clay-card text-clay-ink">
         {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </div>

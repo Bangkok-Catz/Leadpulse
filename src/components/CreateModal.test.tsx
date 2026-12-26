@@ -207,3 +207,50 @@ describe('CreateModal explicit outbound fields', () => {
     expect(onSave.mock.calls[0][0]).not.toHaveProperty('company_acquisition');
   });
 });
+
+describe('CreateModal saving', () => {
+  afterEach(cleanup);
+
+  const type = (name: string, value: string) =>
+    fireEvent.change(document.querySelector(`input[name="${name}"]`) as HTMLInputElement, { target: { value } });
+
+  it('adds one deal when Save is tapped twice', async () => {
+    let finish!: () => void;
+    const onSave = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    const onClose = vi.fn();
+    render(<CreateModal isOpen type="deal" onClose={onClose} onSave={onSave} />);
+    const form = document.querySelector('form') as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true);
+    finish();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('lets Save be tried again after a failure', async () => {
+    const onSave = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+    render(<CreateModal isOpen type="deal" onClose={vi.fn()} onSave={onSave} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Could not save: offline')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  });
+
+  it('saves 50,000 as fifty thousand', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<CreateModal isOpen type="deal" onClose={vi.fn()} onSave={onSave} />);
+    type('value', '50,000');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ value: 50000 })));
+  });
+
+  it('stops and says so when the amount cannot be read', () => {
+    const onSave = vi.fn();
+    render(<CreateModal isOpen type="deal" onClose={vi.fn()} onSave={onSave} />);
+    type('value', 'fifty');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Type the amount in numbers, like 50,000.')).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+});

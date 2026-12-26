@@ -6,6 +6,8 @@ import { LOST_REASON_OPTIONS, type LostReason } from './exit-deal-helpers';
 import { X, Loader2 } from 'lucide-react';
 import { Blob } from '@/components/blob';
 import clsx from 'clsx';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
+import { readBaht } from '@/utils/baht';
 import { businessDateKey } from '@/utils/business-time';
 import { WON_IS_NOT_CASH_COPY, type CloseActionPlan, type CloseActionResolution } from '@/utils/deal-close';
 
@@ -74,7 +76,11 @@ export default function ExitDealModal({ deal, kind, onCancel, onConfirm }: ExitD
   const eyebrow =
     kind === 'won' ? 'Exit · Won' : kind === 'lost' ? 'Exit · Lost' : 'Exit · Park';
 
+  const { dismiss, panelProps } = useGuardedClose({ onClose: onCancel, locked: saving });
+  const typedValue = readBaht(value);
+
   const validate = (): string | null => {
+    if (kind === 'won' && !typedValue.ok) return typedValue.error;
     if (kind === 'lost' && !lostReason) return 'Pick a lost reason.';
     if (kind === 'park' && !revisitDate) return 'Parked deals need a revisit date.';
     if (kind === 'park' && !parkWhy.trim()) return 'Add a short why for parking.';
@@ -93,12 +99,11 @@ export default function ExitDealModal({ deal, kind, onCancel, onConfirm }: ExitD
     setSaving(true);
     setError(null);
     try {
-      const parsed = parseFloat(value);
       await onConfirm({
         kind,
         close_date: kind === 'won' ? closeDate || null : null,
         won_note: kind === 'won' ? (wonNote.trim() || null) : null,
-        value: kind === 'won' && value.trim() !== '' && Number.isFinite(parsed) ? parsed : null,
+        value: kind === 'won' && typedValue.ok ? typedValue.value : null,
         lost_reason: kind === 'lost' ? (lostReason as LostReason) : null,
         followup_date: kind === 'park' ? revisitDate : null,
         park_reason: kind === 'park' ? parkWhy.trim() : null,
@@ -122,8 +127,8 @@ export default function ExitDealModal({ deal, kind, onCancel, onConfirm }: ExitD
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onCancel} />
-      <div className="relative bg-white dark:bg-clay-card w-full sm:max-w-md rounded-t-2xl sm:rounded-lg animate-slide-up max-h-[90vh] overflow-y-auto">
+      <div className="absolute inset-0 bg-black/50" onClick={dismiss} />
+      <div className="relative bg-white dark:bg-clay-card w-full sm:max-w-md rounded-t-2xl sm:rounded-lg animate-slide-up max-h-[90vh] overflow-y-auto" {...panelProps}>
         <div className="sticky top-0 bg-white dark:bg-clay-card border-b border-clay-hairline px-5 py-4 z-10 flex items-start justify-between gap-3">
           <div>
             <p className="zams-eyebrow mb-0.5">{eyebrow}</p>

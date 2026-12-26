@@ -149,6 +149,9 @@ const store = vi.hoisted(() => {
       state.accountEvents.push(event);
       return event;
     },
+    getCompanyFit: async () => null,
+    getCompanyEvidence: async () => [],
+    getPendingProposals: async () => [],
     uploadCompanyLogo: async () => 'https://example.test/logo.webp',
     deleteCompanyLogo: async () => undefined,
   };

@@ -57,7 +57,7 @@ import { lastContactDates, quietLabel } from '@/utils/last-contact';
 import { buildStalled, daysInLane, laneTimelines, pipelineOutcomes, stallThresholds } from '@/utils/lane-time';
 import { calculateLeadScore, scoreToTier, type LeadTier } from '@/utils/lead-scoring';
 import { BoardAttentionFilter, BoardSort, capLane, LANE_CARD_CAP, reviewReasons, REVIEW_LABEL, buildReviewReport, buildReviewFix, filterAndSortBoardDeals, findDealsMatchingSearch, getDoNowCounts, localDateKey } from '@/utils/deal-board';
-import { buildCloseUpdate } from '@/utils/deal-close';
+import { MARKED_WON_LABEL, buildCloseUpdate } from '@/utils/deal-close';
 import { SOURCE_FILTER_OPTIONS, buildSourceFunnel, filterDealsBySource, sourceByCompany, splitDealFormSource, type SourceFilter } from '@/utils/acquisition-source';
 import { buildLaneGateDecision } from '@/utils/lane-gate';
 import { buildDealCardPresentation } from '@/utils/deal-card';
@@ -550,7 +550,7 @@ function DealsBoard() {
         });
       } catch (error) {
         if (error instanceof crm.OrderRecordPendingError) {
-          logActivity({ type: 'edit', entity: 'deal', entityId: d.id, label: '🎉 Marked won', description: `${d.client} marked won; order record pending retry`, undoPayload: before });
+          logActivity({ type: 'edit', entity: 'deal', entityId: d.id, label: MARKED_WON_LABEL, description: `${d.client} marked won; order record pending retry`, undoPayload: before });
           addToast('Deal marked won; order record needs retry.', 'error', {
             label: 'Retry',
             onClick: () => {
@@ -565,7 +565,7 @@ function DealsBoard() {
         }
         throw error;
       }
-      logActivity({ type: 'edit', entity: 'deal', entityId: d.id, label: '🎉 Marked won', description: `${d.client} marked won`, undoPayload: before });
+      logActivity({ type: 'edit', entity: 'deal', entityId: d.id, label: MARKED_WON_LABEL, description: `${d.client} marked won`, undoPayload: before });
       fire('coins', document.querySelector('[data-testid="game-board"]'));
       addToast('Deal marked won');
     } else if (payload.kind === 'lost') {

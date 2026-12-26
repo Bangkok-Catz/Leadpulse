@@ -12,6 +12,7 @@ import { PageTransition } from '@/components/motion';
 import { useToast } from '@/components/ToastProvider';
 import * as crm from '@/lib/crm';
 import type { Company } from '@/types/crm';
+import type { AfterLog } from '@/components/game/QuickLog';
 import { useReorderSignals } from '@/hooks/useReorderSignals';
 import { useGrowthItems } from '@/hooks/useGrowthItems';
 import { growthDueThisWeek } from '@/utils/growth';
@@ -128,8 +129,8 @@ export default function TodayPage() {
 
   // A check-in logged here is a retention touch: move the account's saved check-in date
   // (otherwise it stays overdue) and run the reward draw, as /retention used to.
-  // Returns the dates it replaced, so a one-tap Undo can put them back.
-  const recordCheckIn = async (companyId: string, dealId: string | null): Promise<Partial<Company> | null> => {
+  // Returns the dates it replaced and the reward it saved, so a one-tap Undo can take both back.
+  const recordCheckIn = async (companyId: string, dealId: string | null): Promise<AfterLog | null> => {
     const company = companies.find((c) => c.id === companyId);
     const tier = retentionSignals.find((s) => s.companyId === companyId)?.tier;
     if (!company || !tier) return null;
@@ -148,10 +149,11 @@ export default function TodayPage() {
       addToast('Logged, but the next check-in date did not update', 'error');
     }
     const option = plan.reward?.option;
-    if (!option) return before;
+    if (!option) return { companyBefore: before, rewardMeetingId: null };
     addToast(`Reward idea for ${company.name}: ${option.label}`);
+    let rewardMeetingId: string | null = null;
     try {
-      await addMeeting({
+      const reward = await addMeeting({
         description: `Surprise reward (${plan.reward!.trigger}): ${option.label}`,
         type: 'reward',
         date: todayKey,
@@ -163,10 +165,11 @@ export default function TodayPage() {
         outcome: 'positive',
         followup_date: null,
       });
+      rewardMeetingId = reward && 'id' in reward ? reward.id : null;
     } catch (err) {
       console.error('Interaction saved, but reward audit logging failed:', err);
     }
-    return before;
+    return { companyBefore: before, rewardMeetingId };
   };
 
   return (

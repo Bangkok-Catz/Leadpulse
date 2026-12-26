@@ -164,6 +164,16 @@ describe('buildDealEditPayload', () => {
     expect(payload).toEqual({ buyer_reply: null });
   });
 
+  it('reads an amount typed with commas in full', () => {
+    const payload = buildDealEditPayload({ deal, draft: draftOf(deal, { value: '50,000' }), editedFields: new Set(['value']) });
+    expect(payload).toEqual({ value: 50000 });
+  });
+
+  it('writes nothing for an amount it cannot read', () => {
+    const payload = buildDealEditPayload({ deal, draft: draftOf(deal, { value: 'fifty' }), editedFields: new Set(['value']) });
+    expect(payload).toEqual({});
+  });
+
   it('keeps the value unknown when the user cleared it', () => {
     const payload = buildDealEditPayload({
       deal,
