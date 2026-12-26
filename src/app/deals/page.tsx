@@ -683,7 +683,7 @@ function DealsBoard() {
           <div className="mb-3">
             <GameBoard counts={stopCounts} tokens={movedToday} onStop={showStop} link={null} />
           </div>
-          <TryAgainEntry />
+          <TryAgainEntry startOpen={searchParams.get('again') === '1'} />
           <PipelineToolbar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}

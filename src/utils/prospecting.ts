@@ -133,7 +133,7 @@ export function nextDue(touches: number, lastTouch: string | null, followupDate:
 }
 
 /** One try on the plan: a message, call or email, or a visit Pat made. */
-const isTry = (m: Meeting) =>
+export const isTry = (m: Meeting) =>
   (m.type === 'meeting' && m.direction === 'outbound') || countsTowardUnansweredChase({ ...m, deal_id: m.deal_id ?? 'account' });
 
 /** On the deal itself, or logged on its account without naming a deal. */
