@@ -32,12 +32,15 @@ export interface QuietLead {
 
 /** Lost for one of these is an answer. */
 const SAID_WHY: ReadonlySet<string> = new Set(['price', 'taste', 'vendor_list', 'other']);
-const SAID_NO = /not interested|ไม่สนใจ/i;
+const NOT_INTERESTED = /(\b(?:pat is|we are|we're|i am|i'm) )?not interested|ไม่สนใจ/gi;
+/** The notes say they are not interested. Pat turning something down is not their no. */
+export const saidNotInterested = (text: string | null | undefined): boolean =>
+  [...(text ?? '').matchAll(NOT_INTERESTED)].some(match => !match[1]);
 
 const day = (value: string | null | undefined) => value?.slice(0, 10) ?? '';
 const lost = (deal: Deal) => deal.stage === 'closed_lost';
 
-function groupBy<T>(items: readonly T[], keyOf: (item: T) => string | null | undefined): Map<string, T[]> {
+export function groupBy<T>(items: readonly T[], keyOf: (item: T) => string | null | undefined): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const item of items) {
     const key = keyOf(item);
@@ -73,8 +76,8 @@ export function buildQuietLeads(input: {
     // Lost for timing is Pat's own word that they may want it later, whatever was said before.
     const later = deals.some(d => lost(d) && d.lost_reason === 'timing');
     const answered = meetings.some(m => m.direction === 'inbound') || deals.some(d => d.buyer_reply?.trim());
-    const saidNo = meetings.some(m => m.outcome === 'negative' || SAID_NO.test(`${m.description ?? ''} ${m.summary ?? ''}`))
-      || deals.some(d => SAID_NO.test(d.last_outcome ?? ''));
+    const saidNo = meetings.some(m => m.outcome === 'negative' || saidNotInterested(`${m.description ?? ''} ${m.summary ?? ''}`))
+      || deals.some(d => saidNotInterested(d.last_outcome));
     if (!later && (answered || saidNo)) continue;
     if (contacts.some(c => c.status === 'not_interested') || deals.some(d => SAID_WHY.has(d.lost_reason ?? ''))) continue;
 

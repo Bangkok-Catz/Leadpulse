@@ -12,6 +12,7 @@ import GrowthItemModal from '@/components/GrowthItemModal';
 import GrowthLogModal from '@/components/GrowthLogModal';
 import GrowthSeo from '@/components/GrowthSeo';
 import GrowthSocial from '@/components/GrowthSocial';
+import GrowthWorks from '@/components/GrowthWorks';
 import TractionCard from '@/components/TractionCard';
 import { CelebrateProvider, useCelebrate } from '@/components/game/Celebrate';
 import { MilestoneSummary } from '@/components/game/Milestones';
@@ -22,6 +23,7 @@ import { formatBangkokWeekdayDate } from '@/utils/format';
 import { buildTodaysLeads } from '@/utils/prospecting';
 import { splitRegulars, usualMonth, type CustomerRhythm } from '@/utils/sales-rhythm';
 import { useBusinessDateKey } from '@/utils/useBusinessDateKey';
+import { firstOrderDays } from '@/utils/what-works';
 import {
   STAGE_LABELS,
   buildComingUp,
@@ -34,7 +36,7 @@ import {
   type GrowthTrack,
 } from '@/utils/growth';
 
-type Tab = 'funding' | 'social' | 'seo';
+type Tab = 'funding' | 'social' | 'seo' | 'works';
 type UpTab = 'due' | 'waiting' | 'later';
 
 const UP_TABS: { id: UpTab; label: string; icon: LucideIcon; empty: string }[] = [
@@ -60,7 +62,7 @@ export default function GrowthPage() {
 function Growth() {
   const today = useBusinessDateKey();
   const headerDate = formatBangkokWeekdayDate();
-  const { companies, contacts, deals, meetings } = useCrm();
+  const { companies, contacts, deals, meetings, accountEvents } = useCrm();
   const { addToast } = useToast();
   const { items, loading, error, reload } = useGrowthItems();
 
@@ -70,7 +72,7 @@ function Growth() {
   const [logging, setLogging] = useState<{ itemId: string | null } | null>(null);
 
   // Traction: the usual month and regulars from Sales, leads from This week's count.
-  const [salesFacts, setSalesFacts] = useState<{ usual: number | null; regulars: number } | null>(null);
+  const [salesFacts, setSalesFacts] = useState<{ usual: number | null; regulars: number; rhythms: CustomerRhythm[] } | null>(null);
   useEffect(() => {
     let cancelled = false;
     Promise.all([sales.getSalesByMonth(salesSince(today)), sales.getCustomerRhythms()]).then(
@@ -79,9 +81,10 @@ function Growth() {
         setSalesFacts({
           usual: usualMonth(months, `${today.slice(0, 7)}-01`),
           regulars: splitRegulars(rhythms, today).regulars.length,
+          rhythms,
         });
       },
-      () => { if (!cancelled) setSalesFacts({ usual: null, regulars: 0 }); },
+      () => { if (!cancelled) setSalesFacts({ usual: null, regulars: 0, rhythms: [] }); },
     );
     return () => { cancelled = true; };
   }, [today]);
@@ -89,6 +92,7 @@ function Growth() {
     () => buildTodaysLeads({ deals, companies, contacts, meetings, fits: new Map(), today }).fresh,
     [deals, companies, contacts, meetings, today],
   );
+  const firstOrders = useMemo(() => salesFacts && firstOrderDays(salesFacts.rhythms, accountEvents), [salesFacts, accountEvents]);
   const facts = { usualMonth: salesFacts?.usual ?? null, regulars: salesFacts?.regulars ?? 0, leads, programs: programsIn(items) };
 
   const comingUp = useMemo(() => buildComingUp(items, today), [items, today]);
@@ -171,6 +175,7 @@ function Growth() {
     { id: 'funding', label: 'Funding', count: countTrack(items, 'funding') },
     { id: 'social', label: 'Social', count: null },
     { id: 'seo', label: 'SEO', count: null },
+    { id: 'works', label: 'What works', count: null },
   ];
   const upRows = comingUp[upTab];
 
@@ -273,7 +278,7 @@ function Growth() {
         <TractionCard facts={facts} loading={salesFacts === null} />
       </div>
 
-      <div role="tablist" aria-label="Growth" className="no-scrollbar -mx-1 mb-3 mt-6 flex gap-2 overflow-x-auto px-1">
+      <div role="tablist" aria-label="Growth" className="no-scrollbar -mx-1 mb-3 mt-6 flex gap-1.5 overflow-x-auto px-1 sm:gap-2">
         {tabs.map(t => (
           <button
             key={t.id}
@@ -282,7 +287,7 @@ function Growth() {
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={clsx(
-              'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3.5 text-sm transition-colors',
+              'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-sm transition-colors sm:px-3.5',
               tab === t.id ? 'border-clay-lavender/60 bg-clay-lavender/20 text-clay-ink' : 'border-clay-hairline text-clay-muted hover:text-clay-ink',
               focusRing,
             )}
@@ -298,6 +303,8 @@ function Growth() {
           <GrowthSocial companies={companies} deals={deals} today={today} />
         ) : tab === 'seo' ? (
           <GrowthSeo today={today} />
+        ) : tab === 'works' ? (
+          <GrowthWorks companies={companies} deals={deals} contacts={contacts} meetings={meetings} firstOrders={firstOrders} />
         ) : (
           <>
           {!loading && milestoneCounts.some(Boolean) && <MilestoneSummary labels={STAGE_LABELS.funding} counts={milestoneCounts} title="Funding milestones" />}

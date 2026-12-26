@@ -55,6 +55,14 @@ describe('Try again', () => {
     expect(screen.queryByTestId('try-again-entry')).toBeNull();
   });
 
+  it('opens straight away from a link, and a reload after closing does not open it again', async () => {
+    window.history.replaceState(null, '', '/deals?again=1');
+    render(<TryAgainEntry startOpen />);
+    await screen.findByText('Little Oven');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(window.location.search).toBe('');
+  });
+
   it('gives one lead its day, and a second tap takes it back', async () => {
     await openList();
     expect(row('Little Oven').getByText('Instagram, 1 try in Sep')).toBeTruthy();

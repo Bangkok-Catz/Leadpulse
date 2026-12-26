@@ -34,10 +34,15 @@ function history(lead: QuietLead): string {
 }
 
 /** The slim box on Pipeline that opens the list. Nothing shows when there is nobody to write to. */
-export function TryAgainEntry() {
+export function TryAgainEntry({ startOpen = false }: { startOpen?: boolean }) {
   const { deals, companies, contacts, meetings } = useCrm();
   const today = useBusinessDateKey();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
+  const close = () => {
+    setOpen(false);
+    // Opened by a link: a reload should not open it again.
+    if (startOpen) window.history.replaceState(null, '', window.location.pathname);
+  };
   const count = useMemo(() => {
     const leads = buildQuietLeads({ deals, companies, contacts, meetings, fits: new Map(), today });
     return leads.some(lead => lead.route) ? leads.length : 0;
@@ -55,7 +60,7 @@ export function TryAgainEntry() {
           </button>
         </div>
       )}
-      <TryAgain open={open} onClose={() => setOpen(false)} />
+      <TryAgain open={open} onClose={close} />
     </>
   );
 }
