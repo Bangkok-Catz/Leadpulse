@@ -132,9 +132,12 @@ export function nextDue(touches: number, lastTouch: string | null, followupDate:
   return followupDate && followupDate > planned ? followupDate : planned;
 }
 
-/** One try on the plan: a message, call or email, or a visit Pat made. */
+/**
+ * One try on the plan: a message, call or email, or a visit Pat made. An old "Nudge sent" note
+ * counts once it is marked as sent by Pat; the app does not make these any more.
+ */
 export const isTry = (m: Meeting) =>
-  (m.type === 'meeting' && m.direction === 'outbound') || countsTowardUnansweredChase({ ...m, deal_id: m.deal_id ?? 'account' });
+  ((m.type === 'meeting' || m.type === 'nudge') && m.direction === 'outbound') || countsTowardUnansweredChase({ ...m, deal_id: m.deal_id ?? 'account' });
 
 /** On the deal itself, or logged on its account without naming a deal. */
 const aboutDeal = (m: Meeting, deal: Deal) =>
@@ -145,12 +148,19 @@ export function leadTries(deal: Deal, meetings: readonly Meeting[]): Meeting[] {
   return meetings.filter(m => aboutDeal(m, deal) && isTry(m));
 }
 
+/** How many tries these are. An old nudge with nothing logged before it means the first message
+ *  went out unlogged, so it stands for two. */
+export function countTries(tries: readonly Meeting[]): number {
+  const first = [...tries].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || (a.created_at ?? '').localeCompare(b.created_at ?? ''))[0];
+  return tries.length + (first?.type === 'nudge' ? 1 : 0);
+}
+
 /** How many tries a lead has had, and the last one's day. A lead back from the shelf after its
  *  full plan gets one last try, not another five. */
 export function triesSoFar(deal: Deal, meetings: readonly Meeting[], today: string): { touches: number; lastTouch: string | null } {
   const tries = leadTries(deal, meetings);
   return {
-    touches: isBack(deal, today) ? Math.min(tries.length, TOUCH_LIMIT - 1) : tries.length,
+    touches: isBack(deal, today) ? Math.min(countTries(tries), TOUCH_LIMIT - 1) : countTries(tries),
     lastTouch: tries.map(m => m.date?.slice(0, 10)).filter(Boolean).sort().at(-1) ?? null,
   };
 }

@@ -10,7 +10,7 @@
 import type { Company, Contact, Deal, Meeting } from '../types/crm';
 import { classifyCompanyRole, type CompanyRole } from './companyRole.ts';
 import { getWorkflowAction } from './deal-workflow.ts';
-import { isTry } from './prospecting.ts';
+import { countTries, isTry } from './prospecting.ts';
 import { groupBy, saidNotInterested } from './try-again.ts';
 
 /** Fewer leads than this and a rate is luck. */
@@ -109,7 +109,9 @@ export function buildWhatWorks(input: {
   for (const company of input.companies) {
     const deals = dealsOf.get(company.id) ?? [];
     const meetings = meetingsOf.get(company.id) ?? [];
-    const tries = meetings.filter(m => isTry(m) && day(m.date)).map(at).sort();
+    const sent = meetings.filter(m => isTry(m) && day(m.date));
+    const tries = sent.map(at).sort();
+    if (countTries(sent) > sent.length) tries.unshift(tries[0]);
     const replies = meetings.filter(m => m.direction === 'inbound' && day(m.date)).map(at).sort();
 
     const bought = [input.firstOrders.get(company.id), ...deals.filter(d => d.stage === 'closed_won').map(d => day(d.close_date))]

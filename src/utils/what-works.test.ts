@@ -23,6 +23,12 @@ describe('who answered', () => {
     expect(one([touch('a', '2026-09-01'), touch('a', '2026-09-03')])).toEqual([2, null]);
   });
 
+  it('counts an old nudge as the second message, not the first', () => {
+    expect(one([touch('a', '2026-07-22', { type: 'nudge' })])).toEqual([2, null]);
+    expect(one([touch('a', '2026-07-01'), touch('a', '2026-07-22', { type: 'nudge' })])).toEqual([2, null]);
+    expect(one([touch('a', '2026-07-22', { type: 'nudge', direction: 'internal' })])).toBe('not counted');
+  });
+
   it('takes a no as an answer, however it was saved', () => {
     expect(one([touch('a', '2026-09-01', { outcome: 'negative' }), touch('a', '2026-09-09')])).toEqual([1, 'no']);
     expect(one([touch('a', '2026-09-01')], { last_outcome: 'Not interested, shelf it' })).toEqual([1, 'no']);
