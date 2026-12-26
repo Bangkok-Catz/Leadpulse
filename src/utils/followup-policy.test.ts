@@ -71,13 +71,22 @@ describe('follow-up policy', () => {
     expect(deal).toEqual(before);
   });
 
-  it('does not resurrect closed, lost, parked, or success-exit deals', () => {
+  it('brings a parked deal back on the day it was parked until', () => {
+    const on = (followup_date: string | null) => buildFollowupActions({
+      today: TODAY, deals: [makeDeal({ id: 'parked', workflow_action: 'parked', followup_date })], companies: [], contacts: [], retentionDue: [],
+    }).map(a => [a.dealId, a.action, a.dueDate]);
+    expect(on(TODAY)).toEqual([['parked', 'honor_saved_followup', TODAY]]);
+    expect(on('2026-09-27')).toEqual([]);
+    expect(on(null)).toEqual([]);
+  });
+
+  it('does not resurrect closed, lost, still-parked, or success-exit deals', () => {
     const actions = buildFollowupActions({
       today: TODAY,
       deals: [
         makeDeal({ id: 'closed-won', stage: 'closed_won' }),
         makeDeal({ id: 'closed-lost', stage: 'closed_lost' }),
-        makeDeal({ id: 'parked', workflow_action: 'parked' }),
+        makeDeal({ id: 'parked', workflow_action: 'parked', followup_date: '2026-09-27' }),
         makeDeal({ id: 'success-exit', workflow_action: 'success' }),
       ],
       companies: [],

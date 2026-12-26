@@ -19,6 +19,7 @@ import { buyerReplyUpdate } from './buyer-reply';
 import { addDaysToDateKey, getWorkflowAction } from './deal-workflow';
 import { buildInteractionWorkflowUpdate } from './interaction-workflow';
 import { LANE_PLAYBOOKS } from './lane-playbook';
+import { awake, offShelf } from './parked';
 
 export type QuickKind = 'sample' | 'dm' | 'call' | 'no_answer' | 'email' | 'visit' | 'reply';
 
@@ -105,6 +106,11 @@ function beforeOf(deal: Deal, patch: Partial<Deal>): Partial<Deal> {
 }
 
 export function buildQuickLog(input: QuickLogInput): QuickLog {
+  const { deal, today } = input;
+  return deal ? offShelf(deal, quickLog({ ...input, deal: awake(deal, today) }), today) : quickLog(input);
+}
+
+function quickLog(input: QuickLogInput): QuickLog {
   const { kind, today, deal } = input;
   const choice = QUICK[kind];
   const contactIds = input.contactIds ?? [];

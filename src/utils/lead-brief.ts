@@ -14,9 +14,8 @@ import type { Company, Contact, Deal, Meeting } from '../types/crm';
 import { fitPhrase, type CompanyFit, type EvidenceRow } from './account-profile.ts';
 import { isCompanyRoute } from './contact-identity.ts';
 import { ownChannel } from './contact-channels.ts';
-import { countsTowardUnansweredChase } from './interaction-event.ts';
 import { dayLabel, type EnrichmentProposal } from './proposals.ts';
-import { DECIDER, TOUCH_LIMIT, bestRoute, isOpenLead, nextDue, notNowDate, touchLabel, type Route } from './prospecting.ts';
+import { DECIDER, TOUCH_LIMIT, bestRoute, isOpenLead, nextDue, notNowDate, touchLabel, triesSoFar, type Route } from './prospecting.ts';
 import { noteFacts } from './sweep.ts';
 
 export type LadderStep = 'named' | 'sourced' | 'channel' | 'replied';
@@ -203,7 +202,7 @@ export function buildLeadBrief(input: {
 }): LeadBrief | null {
   const { deal, company, today } = input;
   const meetings = input.meetings as Meeting[];
-  if (!company || !isOpenLead(deal, company, meetings)) return null;
+  if (!company || !isOpenLead(deal, company, meetings, today)) return null;
   const contacts = input.contacts.filter(c => c.company_id === company.id);
   const decider = findDecider(company, contacts, meetings.filter(m => m.company_id === company.id || m.deal_id === deal.id), input.evidence ?? []);
   const waiting = (input.proposals ?? []).find(p => p.field === 'decision_maker' && p.status === 'pending' && p.company_id === company.id);
@@ -211,15 +210,14 @@ export function buildLeadBrief(input: {
     ? { id: waiting.id, name: waiting.value, role: waiting.details?.job_title?.trim() || null, sourceUrl: waiting.source_url }
     : null;
   const route = bestRoute(company, contacts as Contact[]);
-  const sends = meetings.filter(m => m.deal_id === deal.id && countsTowardUnansweredChase(m));
-  const lastTouch = sends.map(m => m.date?.slice(0, 10)).filter(Boolean).sort().at(-1) ?? null;
+  const { touches, lastTouch } = triesSoFar(deal, meetings, today);
   return {
     fit: fitLine(company, input.fit ?? null),
     decider,
     proposed,
     route,
-    touches: sends.length,
+    touches,
     lastTouch,
-    advice: advise({ company, decider, proposed, route, touches: sends.length, lastTouch, followupDate: deal.followup_date ?? null, today }),
+    advice: advise({ company, decider, proposed, route, touches, lastTouch, followupDate: deal.followup_date ?? null, today }),
   };
 }

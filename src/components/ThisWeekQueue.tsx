@@ -44,7 +44,7 @@ import {
 import { goalProgress, monthStart } from '@/utils/goal-progress';
 import type { GrowthDue } from '@/utils/growth';
 import { laneTimelines } from '@/utils/lane-time';
-import type { TodaysLeads } from '@/utils/prospecting';
+import { hasGoneQuiet, type TodaysLeads } from '@/utils/prospecting';
 import type { ThisWeekQueue as Queue } from '@/utils/this-week-queue';
 import { QUICK, type QuickKind } from '@/utils/quick-log';
 import { unansweredChaseCount } from '@/utils/interaction-event';
@@ -184,7 +184,7 @@ export default function ThisWeekQueue({
       .then(() => { addToast('Saved to the account'); void refresh(); })
       .catch(() => addToast('Could not save to the account', 'error'));
   } : undefined), [addToast, refresh]);
-  const messageFor = useCallback((deal: Deal, primary: QuickKind | undefined, sendCount: number, log: (kind: QuickKind) => void) => {
+  const messageFor = useCallback((deal: Deal, primary: QuickKind | undefined, sendCount: number, log: (kind: QuickKind) => void, quiet = false) => {
     const company = deal.company_id ? companiesById.get(deal.company_id) : undefined;
     return function rowMessage(close: () => void) {
       return (
@@ -193,6 +193,7 @@ export default function ThisWeekQueue({
           company={company}
           contacts={contacts}
           sendCount={sendCount}
+          quiet={quiet}
           logChannel={draftChannel(primary)}
           onSaveApplication={saveApplication(company)}
           onLog={channel => { close(); log(CHANNEL_KIND[channel]); }}
@@ -283,7 +284,7 @@ export default function ThisWeekQueue({
           } : undefined,
           message: finished || lead.route.kind === 'visit' ? undefined : messageFor(lead.deal, seed.quick?.primary, lead.touches, kind => {
             void logLead(lead, kind === seed.quick?.primary ? lead.route.type : QUICK[kind].type);
-          }),
+          }, hasGoneQuiet(lead.lastTouch, today)),
         };
       }
       case 'checkin': {
