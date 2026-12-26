@@ -7,12 +7,14 @@
 import type { Deal, MeetingType } from '@/types/crm';
 import { actionChannel } from './action-channel';
 import { businessDaysBetween } from './business-time';
+import type { ChannelKey } from './contact-channels';
 import { formatScheduleDate } from './deal-schedule';
 import type { DoNextItem, DoNextKind } from './do-next';
 import type { AttentionCandidate } from './followup-policy';
 import { POINTS, questPoints, questWeight, shortAction, type PointsContext, type Quest } from './game';
 import type { GrowthDue, GrowthItem } from './growth';
 import { leadAction, leadChannel } from './lead-action';
+import { CHANNEL_WORD, CHAT_APPS } from './main-channel';
 import { TOUCH_LIMIT, type Lead, type TodaysLeads } from './prospecting';
 import { otherKinds, primaryKind, type QuickKind } from './quick-log';
 import type { ThisWeekQueue } from './this-week-queue';
@@ -36,7 +38,8 @@ export const CHECK_IN: Record<CheckInTier, { tag: string; action: string }> = {
 /** How a step is carried out, for its icon: a channel, a sample, a regular, funding or a lead's route. */
 export type SeedChannel =
   | { key: 'call' | 'email' | 'message' | 'meeting' | 'sample' | 'regular' | 'funding'; label: string }
-  | { key: 'route'; label: string; routeType: MeetingType };
+  | { key: 'app'; label: string; app: ChannelKey }
+  | { key: 'route'; label: string; routeType: MeetingType; app?: ChannelKey };
 
 export type QuestSource =
   | { type: 'waiting'; deal: Deal; reason: { kind: DoNextKind; label: string } }
@@ -80,6 +83,20 @@ function channelFor(action: string | null | undefined): SeedChannel | null {
   return c ? { key: c, label: CHANNEL_LABEL[c] } : null;
 }
 
+/** The main channel stands in where a step names no way of its own, or says only "message". */
+function onMain(named: SeedChannel | null, main: ChannelKey | null): SeedChannel | null {
+  if (!main || (named && !(named.key === 'message' && CHAT_APPS.includes(main)))) return named;
+  return { key: 'app', label: CHANNEL_WORD[main], app: main };
+}
+/** How a step that names no way is logged in one tap. */
+const MAIN_KIND: Record<ChannelKey, QuickKind> = { line: 'dm', instagram: 'dm', whatsapp: 'dm', phone: 'call', email: 'email' };
+
+/** A step's own way of being done; one that names none is done the way the account is reached. */
+function kindOn(action: string, deal: Deal | null, main: ChannelKey | null): QuickKind {
+  const primary = primaryKind(action, deal);
+  return main && primary === 'dm' && !channelFor(action) ? MAIN_KIND[main] : primary;
+}
+
 export function leadQuickKind(lead: Lead): QuickKind {
   return ROUTE_KIND[lead.route.type] ?? 'dm';
 }
@@ -93,6 +110,8 @@ export interface QuestSeedInput {
   today: string;
   dealsById: ReadonlyMap<string, Deal>;
   companyName: (companyId: string | null | undefined) => string | null | undefined;
+  /** the account's main channel, when Pat has set one */
+  mainChannel?: (companyId: string | null | undefined) => ChannelKey | null;
   ctx: PointsContext;
   /** deals with a contact hold: shown, never logged in one tap */
   heldDealIds: ReadonlySet<string>;
@@ -100,6 +119,7 @@ export interface QuestSeedInput {
 
 export function buildQuestSeeds(input: QuestSeedInput): QuestSeed[] {
   const { waitingOnYou, queue, leads, growth, today, dealsById, companyName, ctx, heldDealIds } = input;
+  const mainOf = (companyId: string | null | undefined) => input.mainChannel?.(companyId) ?? null;
   const byKey = new Map<string, QuestSeed>();
   const add = (q: Omit<QuestSeed, 'weight'>) => {
     const existing = byKey.get(q.key);
@@ -114,15 +134,16 @@ export function buildQuestSeeds(input: QuestSeedInput): QuestSeed[] {
 
   for (const item of waitingOnYou) {
     const { deal } = item;
+    const main = mainOf(deal.company_id);
     const reason = item.reasons[0];
     const name = companyName(deal.company_id) || deal.client || deal.title || 'Deal';
     const full = deal.next_action?.trim() || '';
     const action = shortAction(full) || 'Reply to the buyer';
-    const primary = primaryKind(full || action, deal);
+    const primary = kindOn(full || action, deal, main);
     add({
       key: `deal:${deal.id}`, kind: 'reply', name, action, full, dealId: deal.id, companyId: deal.company_id,
       late: lateOf.get(deal.id) ?? 0, points: questPoints('reply', full || action, regular(deal.company_id), false), bonus: 0,
-      held: heldDealIds.has(deal.id), channel: channelFor(full || action) ?? { key: 'message', label: 'Message' },
+      held: heldDealIds.has(deal.id), channel: onMain(channelFor(full || action), main) ?? { key: 'message', label: 'Message' },
       tag: WAITING_TAG[reason.kind] ?? null, href: `/deals?deal=${encodeURIComponent(deal.id)}`,
       quick: { primary, others: otherKinds(primary, deal) },
       source: { type: 'waiting', deal, reason },
@@ -131,17 +152,18 @@ export function buildQuestSeeds(input: QuestSeedInput): QuestSeed[] {
 
   const followup = (item: AttentionCandidate, when: 'late' | 'due' | 'undated') => {
     const deal = item.dealId ? dealsById.get(item.dealId) ?? null : null;
+    const main = mainOf(item.companyId);
     const name = item.companyName || item.dealTitle || 'Deal';
     const full = item.nextAction?.trim() || '';
     const action = shortAction(full) || (when === 'undated' ? 'Set a follow-up date' : 'Follow up');
     const canLog = when !== 'undated' && Boolean(item.dealId) && item.action === 'honor_saved_followup' && item.holds.length === 0;
-    const primary = primaryKind(full || action, deal);
+    const primary = kindOn(full || action, deal, main);
     add({
       key: item.dealId ? `deal:${item.dealId}` : `company:${item.companyId ?? item.id}`,
       kind: when, name, action, full, dealId: item.dealId, companyId: item.companyId,
       late: when === 'late' ? daysOverdue(item.dueDate, today) : 0,
       points: questPoints(when, full || action, regular(item.companyId), false), bonus: 0,
-      held: item.holds.length > 0, channel: channelFor(full || action),
+      held: item.holds.length > 0, channel: onMain(channelFor(full || action), main),
       tag: when === 'due' && item.dueDate ? dueTag(item.dueDate, today) : when === 'undated' ? 'No date' : item.priority === 'high' ? 'High priority' : null,
       href: item.dealId ? `/deals?deal=${encodeURIComponent(item.dealId)}` : item.companyId ? `/companies?company=${encodeURIComponent(item.companyId)}` : null,
       quick: canLog && deal ? { primary, others: otherKinds(primary, deal) } : null,
@@ -162,7 +184,7 @@ export function buildQuestSeeds(input: QuestSeedInput): QuestSeed[] {
       key: `deal:${lead.deal.id}`, kind: 'lead', name: lead.company.name, action, full: action, dealId: lead.deal.id, companyId: lead.company.id,
       late: lead.stage === 'attempting' && lead.due < today ? daysOverdue(lead.due, today) : 0,
       points: finished ? 0 : questPoints('lead', action, false, owner), bonus: owner ? 0 : POINTS.owner, held: false,
-      channel: { key: 'route', label: leadChannel(lead), routeType: lead.route.type },
+      channel: { key: 'route', label: leadChannel(lead), routeType: lead.route.type, app: lead.route.channel },
       tag: lead.stage === 'new' ? 'New lead' : null,
       href: `/companies?company=${encodeURIComponent(lead.company.id)}`,
       quick: finished ? null : { primary, others: LEAD_KINDS.filter(kind => kind !== primary) },
@@ -174,11 +196,12 @@ export function buildQuestSeeds(input: QuestSeedInput): QuestSeed[] {
     const tierKey: CheckInTier = row.tier ?? 'reorder_only';
     const tier = CHECK_IN[tierKey];
     const late = row.dueDate ? daysOverdue(row.dueDate, today) : 0;
-    const primary = primaryKind(tier.action, null);
+    const main = mainOf(row.companyId);
+    const primary = main ? MAIN_KIND[main] : primaryKind(tier.action, null);
     add({
       key: `company:${row.companyId}`, kind: 'checkin', name: row.companyName, action: tier.action, full: tier.action, dealId: null, companyId: row.companyId,
       late, points: questPoints('checkin', tier.action, true, false), bonus: 0, held: false,
-      channel: { key: 'regular', label: 'Regular' },
+      channel: onMain(null, main) ?? { key: 'regular', label: 'Regular' },
       tag: row.reorder && !row.dueDate ? `${row.reorder.severityDays}d past reorder` : tier.tag,
       href: `/companies?company=${encodeURIComponent(row.companyId)}`,
       quick: { primary, others: otherKinds(primary, null) },

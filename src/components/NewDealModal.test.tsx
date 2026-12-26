@@ -52,6 +52,22 @@ describe('new deal', () => {
     await waitFor(() => expect(crm.value.undoActivity).toHaveBeenCalledWith('activity-1'));
   });
 
+  it('asks where you talk until the account has an answer, and saves it there', async () => {
+    open('c1');
+    tap('LINE');
+    expect((screen.getByLabelText('Next step') as HTMLInputElement).value).toBe('Send the first message on LINE');
+    tap('Start deal');
+    await saved();
+    expect(updateCompany).toHaveBeenCalledWith('c1', { main_channel: 'line' });
+  });
+
+  it('does not ask again once it is set', () => {
+    crm.value.companies = companies.map(c => ({ ...c, main_channel: 'email' }));
+    open('c1');
+    expect(screen.queryByRole('group', { name: 'Main channel' })).toBeNull();
+    expect((screen.getByLabelText('Next step') as HTMLInputElement).value).toBe('Send the first email');
+  });
+
   it('asks who first when opened without an account', async () => {
     open();
     expect(screen.queryByRole('button', { name: 'Start deal' })).toBeNull();

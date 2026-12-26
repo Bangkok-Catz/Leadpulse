@@ -3,8 +3,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Company, Contact, Deal, COMPANY_STATUS_LABELS, CONTACT_STATUS_LABELS, MEETING_TYPE_LABELS } from '@/types/crm';
 import { X, Save, Loader2, Building2, Users, Calendar, Mail, MessageCircle, Phone } from 'lucide-react';
+import { ChannelEntry } from '@/components/channel/MainChannel';
 import LinkFill from '@/components/LinkFill';
-import { existingAccount, leadNotes, leadRoute, type LeadRoute } from '@/utils/lead-apply';
+import type { ChannelKey } from '@/utils/contact-channels';
+import { existingAccount, leadNotes, leadRoute, routeWith, type LeadRoute } from '@/utils/lead-apply';
 import type { PageLead } from '@/utils/page-extract';
 import ContactPicker from '@/components/ContactPicker';
 import ContactFields, { EMPTY_CONTACT_FIELDS, contactFieldsForSave, contactFieldsProblem, type ContactFieldValues } from '@/components/ContactFields';
@@ -34,12 +36,17 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
   // One save at a time: a second tap on Save must not add the same thing twice.
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  // Where you talk with a new account, and what was typed for each app.
+  const [channel, setChannel] = useState<ChannelKey | null>(null);
+  const [handles, setHandles] = useState<Partial<Record<ChannelKey, string>>>({});
   // After a save was tried, the contact fields say what is missing.
   const [triedSave, setTriedSave] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setForm({ ...getInitialState(type), ...initialValues });
+      setChannel(null);
+      setHandles({});
       setError(null);
     }
   }, [isOpen, type, initialValues]);
@@ -70,6 +77,7 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
     }));
   };
   const route: LeadRoute | null = type === 'company' ? form.contact_route ?? null : null;
+  const handle = channel ? handles[channel] ?? route?.[channel] ?? '' : '';
   const duplicate = type === 'company' ? existingAccount(companies, form.name ?? '', form.website ?? '') : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -87,7 +95,10 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
     setTriedSave(false);
     const cleaned: Record<string, any> = type === 'contact' ? contactFieldsForSave({ ...form }) : { ...form };
     if (cleaned.tags) cleaned.tags = cleaned.tags.split(',').map((t: string) => t.trim()).filter(Boolean);
-    if (type === 'company') Object.assign(cleaned, normalizeAcquisition(cleaned));
+    if (type === 'company') {
+      Object.assign(cleaned, normalizeAcquisition(cleaned));
+      if (channel) Object.assign(cleaned, { main_channel: channel, contact_route: routeWith(route, channel, handle) });
+    }
     savingRef.current = true;
     setSaving(true);
     try {
@@ -141,6 +152,13 @@ export default function CreateModal({ isOpen, onClose, onSave, type, companies =
               {form.acquisition_source && (
                 <Field label="Campaign or ad (optional)" name="acquisition_campaign" value={form.acquisition_campaign} onChange={handleChange} placeholder="e.g., Croissant butter · Oct" />
               )}
+              <ChannelEntry
+                channel={channel}
+                value={handle}
+                onChannel={setChannel}
+                onValue={value => channel && setHandles(before => ({ ...before, [channel]: value }))}
+                className="w-full rounded-lg border border-clay-hairline bg-white px-3 py-3 text-base text-clay-ink placeholder:text-clay-muted focus:outline-none focus:ring-2 focus:ring-clay-ink dark:bg-clay-card"
+              />
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Account Owner" name="account_owner" value={form.account_owner} onChange={handleChange} />
                 <Select label="Size" name="size" value={form.size} onChange={handleChange} options={[{ value: 'A', label: 'A — Large' }, { value: 'B', label: 'B — Medium' }, { value: 'C', label: 'C — Small' }]} />

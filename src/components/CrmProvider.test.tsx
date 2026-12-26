@@ -71,6 +71,12 @@ function WhatTheyMakeProbe() {
   return <p>What they make: {String(companies[0]?.what_they_make)}</p>;
 }
 
+function MainChannelProbe() {
+  const { companies, loading } = useCrm();
+  if (loading) return <p>Loading data</p>;
+  return <p>Channels: {companies.map(company => String(company.main_channel)).join(', ')}</p>;
+}
+
 function AccountEventAvailabilityProbe() {
   const { accountEventsUnavailable, loading } = useCrm();
   if (loading) return <p>Loading data</p>;
@@ -256,6 +262,15 @@ describe('CrmProvider refresh lifecycle', () => {
     crmMocks.getCompanies.mockResolvedValueOnce([{ id: 'c1', name: 'Synthetic Bakery', status: 'prospect', what_they_make: 'red velvet cake' }]);
     render(<CrmProvider><WhatTheyMakeProbe /></CrmProvider>);
     expect(await screen.findByText('What they make: red velvet cake')).toBeTruthy();
+  });
+
+  it('keeps the main channel, and drops a value it does not know', async () => {
+    crmMocks.getCompanies.mockResolvedValueOnce([
+      { id: 'c1', name: 'Synthetic Bakery', status: 'prospect', main_channel: 'instagram' },
+      { id: 'c2', name: 'Synthetic Cafe', status: 'prospect', main_channel: 'fax' },
+    ]);
+    render(<CrmProvider><MainChannelProbe /></CrmProvider>);
+    expect(await screen.findByText('Channels: instagram, null')).toBeTruthy();
   });
 
   it('undoes a merge by the id logActivity returned, after the entry is saved', async () => {

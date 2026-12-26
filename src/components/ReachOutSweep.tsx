@@ -16,6 +16,7 @@ import ModalShell from '@/components/motion/ModalShell';
 import CompanyLogo from '@/components/CompanyLogo';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
+import Drawing, { APP_ART } from '@/components/art/Drawing';
 import { ROUTE_ICON } from '@/components/LeadActions';
 import * as crm from '@/lib/crm';
 import { fitOrders, fitPhrase, type CompanyFit } from '@/utils/account-profile';
@@ -264,7 +265,7 @@ function LeadCard({ card, fit }: { card: SweepCard; fit: CompanyFit | null }) {
       </div>
 
       <p className="mt-3 flex items-center gap-1.5 text-[13px] text-clay-ink">
-        <RouteIcon className="h-4 w-4 shrink-0 text-clay-muted" aria-hidden="true" />
+        {route?.channel ? <Drawing name={APP_ART[route.channel]} className="h-4 w-4 text-clay-muted" /> : <RouteIcon className="h-4 w-4 shrink-0 text-clay-muted" aria-hidden="true" />}
         {route ? <span>Way in: <b className="font-semibold">{route.label}</b></span> : <span className="text-clay-muted">No way in yet · the owner search looks on Tue and Thu</span>}
       </p>
 

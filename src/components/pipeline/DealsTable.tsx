@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { ArrowDown, ArrowUp, CircleCheck, CircleX, SignalHigh, SignalLow, SignalMedium } from 'lucide-react';
 import type { Company, Contact, Deal, Meeting } from '@/types/crm';
+import { ChannelMark } from '@/components/channel/MainChannel';
 import CompanyLogo from '@/components/CompanyLogo';
 import LaneIcon from '@/components/LaneIcon';
 import { PRIORITY_CLASSES, PRIORITY_LABELS, buildDealCardPresentation, nudgeChipLabel, productNote, type DealCardPresentation } from '@/utils/deal-card';
@@ -151,8 +152,11 @@ export default function DealsTable({
                       <span className="hidden shrink-0 sm:block"><CompanyLogo src={card.companyLogoUrl} name={name} id={deal.company_id} size={28} /></span>
                       <div className="min-w-0">
                         <p className="line-clamp-2 break-words font-medium leading-snug text-clay-ink">{name}</p>
-                        <p className="hidden truncate text-[11px] text-clay-muted sm:block">{deal.title}</p>
-                        {product && <p className="truncate text-[11px] text-clay-muted sm:hidden">{product}</p>}
+                        <p className="flex min-w-0 items-center gap-2 text-[11px] text-clay-muted">
+                          {card.channel && <ChannelMark channel={card.channel} />}
+                          <span className="hidden truncate sm:block">{deal.title}</span>
+                          {product && <span className="truncate sm:hidden">{product}</span>}
+                        </p>
                       </div>
                     </div>
                   </td>

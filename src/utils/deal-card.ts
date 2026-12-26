@@ -1,5 +1,7 @@
 import type { Company, Contact, Deal } from '@/types/crm';
+import type { ChannelKey } from '@/utils/contact-channels';
 import { isCompanyRoute } from '@/utils/contact-identity';
+import { mainChannel } from '@/utils/main-channel';
 import { entityInitials } from '@/utils/entity-avatar';
 import { getWorkflowAction } from '@/utils/deal-workflow';
 import { businessDaysBetween } from '@/utils/business-time';
@@ -88,6 +90,8 @@ export interface DealCardPresentation {
   };
   companyName: string;
   companyLogoUrl: string | null;
+  /** the account's main channel, when Pat has set one */
+  channel?: ChannelKey | null;
   product: string;
   nextAction: string;
   timing: {
@@ -182,6 +186,7 @@ export function buildDealCardPresentation(
         },
     companyName: company?.name.trim() || deal.client.trim() || 'Customer not identified',
     companyLogoUrl: company?.logo_url?.trim() || null,
+    channel: mainChannel(company),
     product: deal.product?.trim() || 'Product not set',
     nextAction: humanizeDates(deal.next_action?.trim() || 'No next action set'),
     timing: timingFor(deal, due, timingOptions),

@@ -13,6 +13,7 @@ import {
 } from './game';
 import type { GrowthDue } from './growth';
 import { laneTimelines, type LaneEvent } from './lane-time';
+import { mainChannel } from './main-channel';
 import type { TodaysLeads } from './prospecting';
 import { QUICK, type QuickKind } from './quick-log';
 import { WAITING_KINDS, buildQuestSeeds, type CheckInTier, type QuestSeed } from './quests';
@@ -61,7 +62,7 @@ export function buildGameDigest(input: {
 
   const seeds = buildQuestSeeds({
     waitingOnYou, queue: lists, leads, growth: input.growth, today, dealsById,
-    companyName: id => (id ? companiesById.get(id)?.name : null), ctx, heldDealIds,
+    companyName: id => (id ? companiesById.get(id)?.name : null), mainChannel: id => mainChannel(id ? companiesById.get(id) : null), ctx, heldDealIds,
   });
   const open = seeds.filter(q => !isQuestDone(q, done));
   const { run } = pickRun(open, Math.max(0, RUN_SIZE - touchesToday)) as unknown as { run: QuestSeed[] };

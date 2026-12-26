@@ -2,6 +2,7 @@
 // a prefilled new-account form, or the details an existing account still lacks.
 
 import type { Company, Contact } from '@/types/crm';
+import { instagramHandle, type ChannelKey } from './contact-channels';
 import type { PageLead } from './page-extract';
 
 /** A general inbox, front-desk phone or company LINE: a way to reach the account, not a person. */
@@ -9,6 +10,18 @@ export interface LeadRoute {
   email: string | null;
   phone: string | null;
   line: string | null;
+  instagram?: string | null;
+  whatsapp?: string | null;
+  /** nothing here came from their page: Pat typed it */
+  typed?: boolean;
+}
+
+/** A route with one more way in it: what Pat typed for the main channel wins over what the page said. */
+export function routeWith(route: LeadRoute | null, channel: ChannelKey | null, value: string): LeadRoute | null {
+  const typed = channel === 'instagram' ? instagramHandle(value) ?? value.trim() : value.trim();
+  if (!channel || !typed) return route;
+  const base: LeadRoute = route ?? { email: null, phone: null, line: null, typed: true };
+  return { ...base, [channel]: typed };
 }
 
 export function leadRoute(lead: PageLead): LeadRoute | null {
@@ -87,11 +100,13 @@ export function routeContact(companyId: string, companyName: string, route: Lead
     phone: route.phone,
     phone_second: null,
     line: route.line,
+    ...(route.instagram ? { instagram: route.instagram } : {}),
+    ...(route.whatsapp ? { whatsapp: route.whatsapp } : {}),
     job_title: null,
     company_id: companyId,
     status: 'uncontacted',
     last_contacted_date: null,
-    notes: 'From their website',
+    notes: route.typed ? null : 'From their website',
   };
 }
 
@@ -138,14 +153,20 @@ export function linkInText(text: string | null | undefined): string | null {
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(value) ? value : null;
 }
 
-/** The fields a new account starts with: a name, plus whatever its link said about it. */
-export function newAccount(name: string, lead: PageLead | null): Omit<Company, 'id' | 'created_at' | 'updated_at'> {
+/** The fields a new account starts with: a name, whatever its link said about it, where it came
+ *  from and where you talk. */
+export function newAccount(
+  name: string,
+  lead: PageLead | null,
+  { source = null, channel = null }: { source?: Company['acquisition_source']; channel?: ChannelKey | null } = {},
+): Omit<Company, 'id' | 'created_at' | 'updated_at'> {
   return {
     name: name.trim(),
     status: 'prospect',
     lead_source: '',
-    acquisition_source: null,
+    acquisition_source: source,
     acquisition_campaign: null,
+    ...(channel ? { main_channel: channel } : {}),
     account_owner: 'Pat',
     last_contact_date: null,
     tags: [],

@@ -6,9 +6,10 @@
 
 import type { Company, Contact, Deal, Meeting, MeetingType } from '../types/crm';
 import { isCompanyRoute } from './contact-identity.ts';
-import { ownChannel, type ChannelKey } from './contact-channels.ts';
+import { CHANNEL_LABEL, channelsOf, ownChannel, type ChannelKey } from './contact-channels.ts';
 import { addDaysToDateKey, getWorkflowAction } from './deal-workflow.ts';
 import { countsTowardUnansweredChase } from './interaction-event.ts';
+import { mainChannel } from './main-channel.ts';
 
 export const TOUCH_LIMIT = 5;
 /** Days to wait after touch 1, 2, 3, 4 before the next one; after touch 5, before "Not now". */
@@ -31,8 +32,10 @@ export type LeadStage = 'new' | 'attempting';
 export interface Route {
   kind: 'owner' | 'shop' | 'visit';
   type: MeetingType;
-  /** the contact the touch goes to; null for a visit */
+  /** the contact the touch goes to; null for a visit, or when the main channel is known but nobody is saved */
   contact: Contact | null;
+  /** the app it goes by; left out for a visit */
+  channel?: ChannelKey;
   /** "Mali · LINE", "Shop LINE · ask for the owner", "Visit · ask for Khun May" */
   label: string;
 }
@@ -75,22 +78,34 @@ const firstName = (name: string | null | undefined) => {
   return n.split(/\s+/)[0] || null;
 };
 
-/** The best way in: the decision maker's own LINE/Instagram/WhatsApp/phone/email, any named person's, the shop's
- *  own channel (asking for the owner by name when one is known), then a visit. */
+/** The best way in. The account's main channel when Pat has set one (utils/main-channel.ts), whoever
+ *  holds it; else the decision maker's own LINE/Instagram/WhatsApp/phone/email, any named person's, the
+ *  shop's own channel (asking for the owner by name when one is known), then a visit. */
 export function bestRoute(company: Company, contacts: Contact[]): Route | null {
   const mine = contacts.filter(c => c.company_id === company.id);
   const people = mine.filter(c => !isCompanyRoute(c)).sort((a, b) => Number(DECIDER.test(b.job_title ?? '')) - Number(DECIDER.test(a.job_title ?? '')));
   const shop = mine.filter(c => isCompanyRoute(c));
   const owner = people[0] ?? null;
   const ask = owner ? `ask for ${owner.name.trim()}` : 'ask for the owner';
+  const main = mainChannel(company);
+  if (main) {
+    const way = { type: ROUTE_TYPE[main], channel: main };
+    // Nothing saved for it is fine: Pat has the chat on his own phone, so it goes to the owner on file.
+    const person = people.find(p => channelsOf(p)[main]);
+    const shared = person ? undefined : shop.find(s => channelsOf(s)[main]);
+    const to = person ?? (shared ? null : owner);
+    return to
+      ? { ...way, kind: 'owner', contact: to, label: `${firstName(to.name) ?? to.name} · ${CHANNEL_LABEL[main]}` }
+      : { ...way, kind: 'shop', contact: shared ?? null, label: `Shop ${CHANNEL_LABEL[main]} · ${ask}` };
+  }
   for (const p of people) {
     const who = firstName(p.name) ?? p.name;
     const way = ownChannel(p);
-    if (way) return { kind: 'owner', type: ROUTE_TYPE[way.key], contact: p, label: `${who} · ${way.label}` };
+    if (way) return { kind: 'owner', type: ROUTE_TYPE[way.key], channel: way.key, contact: p, label: `${who} · ${way.label}` };
   }
   for (const s of shop) {
     const way = ownChannel(s);
-    if (way) return { kind: 'shop', type: ROUTE_TYPE[way.key], contact: s, label: `Shop ${way.label} · ${ask}` };
+    if (way) return { kind: 'shop', type: ROUTE_TYPE[way.key], channel: way.key, contact: s, label: `Shop ${way.label} · ${ask}` };
   }
   if (company.address?.trim()) {
     return { kind: 'visit', type: 'meeting', contact: null, label: owner ? `Visit · ${ask}` : 'Visit · drop by with a sample' };

@@ -6,6 +6,16 @@ const base = {
   nextStep: 'Send the first message', date: '2026-12-26', lane: 'outreach' as const, sampleStatus: null, value: '', priority: 'medium' as const, ask: '',
 };
 
+describe('the first step', () => {
+  it('names the main channel once it is known', () => {
+    expect(firstStep('outreach', { last_contact_date: null })).toBe('Send the first message');
+    expect(firstStep('outreach', { last_contact_date: null, main_channel: 'line' })).toBe('Send the first message on LINE');
+    expect(firstStep('outreach', { last_contact_date: '2026-12-01', main_channel: 'instagram' })).toBe('Send a message on Instagram');
+    expect(firstStep('outreach', { last_contact_date: null, main_channel: 'phone' })).toBe('Call them');
+    expect(firstStep('outreach', { last_contact_date: '2026-12-01', main_channel: 'email' })).toBe('Send an email');
+  });
+});
+
 describe('a new deal', () => {
   it('needs only who, product and next step', () => {
     expect(buildNewDeal(base)).toEqual({

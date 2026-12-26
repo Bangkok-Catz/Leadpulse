@@ -1,7 +1,8 @@
 // ─── LeadPulse's icons ───
 // One clean ink line, no colour patches (Pat, 2026-12-26: the hand-drawn set was "too cartoony",
 // wants it professional and a little smaller). Most come from Lucide, the set the app's other
-// buttons use; butter, the condensed milk tin and goods on a shelf are drawn here to match.
+// buttons use; butter, the condensed milk tin, goods on a shelf and the three chat apps are drawn
+// here to match.
 // The line stays the same thickness at every size (.lp-icon in globals.css).
 //
 // An icon never stands alone: it carries one word beside it, or an aria-label on its button.
@@ -13,6 +14,7 @@ import {
   UserRound, createLucideIcon, type LucideIcon,
 } from 'lucide-react';
 import type { DealWorkflowAction, MeetingType } from '@/types/crm';
+import type { ChannelKey } from '@/utils/contact-channels';
 
 /** A butter block with one slice cut. */
 const Butter = createLucideIcon('butter', [
@@ -46,8 +48,28 @@ const Shelf = createLucideIcon('shelf', [
   ['path', { d: 'M7.5 9.5v3M16.5 3.5v3.5', key: 'tape' }],
 ]);
 
+/** LINE: a wide speech bubble with an L. */
+const Line = createLucideIcon('line-app', [
+  ['path', { d: 'M12 3c5.25 0 9.5 3.35 9.5 7.5 0 1.75-.75 3.3-2 4.7-1.95 2.2-5.4 4.5-7 5.3-.6.3-.8.05-.7-.5l.25-1.35c.05-.4-.1-.65-.55-.7C6.2 17.4 2.5 14.3 2.5 10.5 2.5 6.35 6.75 3 12 3z', key: 'bubble' }],
+  ['path', { d: 'M10.25 7.75v5.5h3.75', key: 'l' }],
+]);
+
+/** Instagram: its camera. */
+const Instagram = createLucideIcon('instagram-app', [
+  ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '5', key: 'body' }],
+  ['circle', { cx: '12', cy: '12', r: '4', key: 'lens' }],
+  ['path', { d: 'M17 7h.01', key: 'flash' }],
+]);
+
+/** WhatsApp: a round speech bubble with a handset. */
+const WhatsApp = createLucideIcon('whatsapp-app', [
+  ['path', { d: 'M3 21l1.3-4.3A9 9 0 1 1 7.6 19.8z', key: 'bubble' }],
+  ['path', { d: 'M9.4 8h1l.9 2.1-1 1.1a5.6 5.6 0 0 0 2.5 2.5l1.1-1 2.1.9v1c0 .6-.5 1.1-1.1 1.1A6.6 6.6 0 0 1 8.3 9.1c0-.6.5-1.1 1.1-1.1z', key: 'handset' }],
+]);
+
 const ART = {
   person: UserRound, dm: Send, call: Phone, visit: Store, email: Mail, sample: Package, arrived: PackageCheck, reply: MessageCircleReply,
+  line: Line, instagram: Instagram, whatsapp: WhatsApp,
   butter: Butter, milk: Tin, both: Both, shelf: Shelf, sales: ReceiptText,
   none: CalendarOff, pick: CalendarPlus, note: PencilLine, more: Ellipsis, move: ArrowRight,
   missed: PhoneMissed, bell: Bell, gift: Gift, wait: Hourglass, test: ChefHat,
@@ -61,6 +83,11 @@ export type DrawingName = keyof typeof ART;
 /** The icon for each kind of logged touch, wherever a touch is listed. */
 export const TOUCH_ART: Record<MeetingType, DrawingName> = {
   dm: 'dm', call: 'call', email: 'email', meeting: 'visit', sample_sent: 'sample', note: 'note', nudge: 'bell', reward: 'gift',
+};
+
+/** The icon for each way to reach someone. */
+export const APP_ART: Record<ChannelKey, DrawingName> = {
+  line: 'line', instagram: 'instagram', whatsapp: 'whatsapp', phone: 'call', email: 'email',
 };
 
 /** The icon for each place a deal can be. */

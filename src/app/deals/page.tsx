@@ -10,6 +10,7 @@ import { useQuerySelection } from '@/hooks/useQuerySelection';
 import ProspectsTab from '@/components/ProspectsTab';
 import ReachOutSweep, { useSweepCount } from '@/components/ReachOutSweep';
 import PipelineToolbar from '@/components/pipeline/PipelineToolbar';
+import { ChannelSelect } from '@/components/channel/MainChannel';
 import { SourceFunnelLine, SourceSelect } from '@/components/pipeline/SourceFunnel';
 import ReviewQueue from '@/components/pipeline/ReviewQueue';
 import DealsTable from '@/components/pipeline/DealsTable';
@@ -36,7 +37,7 @@ import {
   DragStartEvent,
   DragEndEvent,
 } from '@dnd-kit/core';
-import { Plus, Loader2, ArrowRight } from 'lucide-react';
+import { Plus, Search, Loader2, ArrowRight } from 'lucide-react';
 import clsx from 'clsx';
 import { formatBangkokWeekdayDate, formatBaht, sumLaneValues } from '@/utils/format';
 import { calculateWeightedForecast, calculateSourcePerformance, lostReasonTotals, parkReasonTotals, weightedLaneValues } from '@/utils/analytics-metrics';
@@ -57,6 +58,8 @@ import { buildStalled, daysInLane, laneTimelines, pipelineOutcomes, stallThresho
 import { calculateLeadScore, scoreToTier, type LeadTier } from '@/utils/lead-scoring';
 import { BoardAttentionFilter, BoardSort, capLane, LANE_CARD_CAP, reviewReasons, REVIEW_LABEL, buildReviewReport, buildReviewFix, filterAndSortBoardDeals, findDealsMatchingSearch, getDoNowCounts, localDateKey } from '@/utils/deal-board';
 import { MARKED_WON_LABEL, buildCloseUpdate } from '@/utils/deal-close';
+import { dealsByPerson } from '@/utils/find-account';
+import { CHANNEL_FILTERS, companiesOnChannel, isChannel, type ChannelFilter } from '@/utils/main-channel';
 import { SOURCE_FILTER_OPTIONS, buildSourceFunnel, filterDealsBySource, sourceByCompany, type SourceFilter } from '@/utils/acquisition-source';
 import type { MoveStep } from '@/utils/move-deal';
 import { buildDealCardPresentation } from '@/utils/deal-card';
@@ -122,15 +125,26 @@ function DealsBoard() {
     return SOURCE_FILTER_OPTIONS.some(option => option.value === requested) ? requested as SourceFilter : 'all';
   });
 
+  const [channelFilter, setChannelFilter] = useState<ChannelFilter>('all');
+
   const { deals: dbDeals, contacts: dbContacts, companies: dbCompanies, meetings: dbMeetings, activities, loading, refresh, logActivity } = useCrm();
   const { openDeal } = useFind();
   const { addToast } = useToast();
   const reduceMotion = usePrefersReducedMotion();
   const contacts = dbContacts;
   const companies = dbCompanies;
-  // The source filter narrows every view at once — board, To contact, exits and table.
+  // The source and channel filters narrow every view at once — board, To contact, exits and table.
   const companySources = useMemo(() => sourceByCompany(companies), [companies]);
-  const deals: Deal[] = useMemo(() => filterDealsBySource(dbDeals, sourceFilter, companySources), [dbDeals, sourceFilter, companySources]);
+  const onChannel = useMemo(
+    () => (channelFilter === 'all' ? null : companiesOnChannel(channelFilter, companies, contacts)),
+    [channelFilter, companies, contacts]
+  );
+  const deals: Deal[] = useMemo(() => {
+    const fromSource = filterDealsBySource(dbDeals, sourceFilter, companySources);
+    return onChannel ? fromSource.filter(deal => deal.company_id && onChannel.has(deal.company_id)) : fromSource;
+  }, [dbDeals, sourceFilter, companySources, onChannel]);
+  // A search also finds a deal by its people: a name, a number, an email, a LINE or an Instagram.
+  const searchPeopleIds = useMemo(() => dealsByPerson(searchQuery, dbDeals, contacts), [searchQuery, dbDeals, contacts]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
@@ -279,6 +293,7 @@ function DealsBoard() {
     () => filterAndSortBoardDeals(actionBoardDeals, {
       attention: attentionFilter,
       search: searchQuery,
+      searchPeopleIds,
       product: productFilter,
       priority: priorityFilter,
       today: todayStr,
@@ -291,7 +306,7 @@ function DealsBoard() {
       hotness,
       lastContact,
     }),
-    [actionBoardDeals, attentionFilter, searchQuery, productFilter, priorityFilter, todayStr, layaReviewIds, missingDataIds, waitingOnYouIds, stalledIds, parkSuggestedIds, boardSort, hotness, lastContact]
+    [actionBoardDeals, attentionFilter, searchQuery, searchPeopleIds, productFilter, priorityFilter, todayStr, layaReviewIds, missingDataIds, waitingOnYouIds, stalledIds, parkSuggestedIds, boardSort, hotness, lastContact]
   );
 
   // Same deals the "Needs review" count uses: lane requirements only apply on the board.
@@ -349,13 +364,18 @@ function DealsBoard() {
   // A deal opened by link stays openable when the source filter hides it.
   const activeDeal = selectedDeal ? dbDeals.find(deal => deal.id === selectedDeal) : null;
 
-  const filtersActive = attentionFilter !== 'all' || searchQuery.trim() !== '' || productFilter !== 'all' || priorityFilter !== 'all' || sourceFilter !== 'all';
+  const filtersActive = attentionFilter !== 'all' || searchQuery.trim() !== '' || productFilter !== 'all' || priorityFilter !== 'all' || sourceFilter !== 'all' || channelFilter !== 'all';
 
   // A deal filtered out must not read as missing: search across every deal, keeping the query.
   const searchEscapeMatches = useMemo(
-    () => findDealsMatchingSearch(deals, searchQuery, todayStr),
-    [deals, searchQuery, todayStr]
+    () => findDealsMatchingSearch(deals, searchQuery, todayStr, searchPeopleIds),
+    [deals, searchQuery, todayStr, searchPeopleIds]
   );
+  const shownToContact = useMemo(() => {
+    if (!searchQuery.trim()) return toContactDeals;
+    const matches = new Set(searchEscapeMatches.map(deal => deal.id));
+    return toContactDeals.filter(deal => matches.has(deal.id));
+  }, [toContactDeals, searchQuery, searchEscapeMatches]);
   const tableDeals = searchQuery.trim() ? searchEscapeMatches : deals;
 
   // Escape hatch: keep the query, drop the board filters, and list every deal (parked/won too).
@@ -364,6 +384,7 @@ function DealsBoard() {
     setProductFilter('all');
     setPriorityFilter('all');
     setSourceFilter('all');
+    setChannelFilter('all');
     setView('table');
   };
 
@@ -374,6 +395,7 @@ function DealsBoard() {
     setProductFilter('all');
     setPriorityFilter('all');
     setSourceFilter('all');
+    setChannelFilter('all');
   };
 
 
@@ -614,8 +636,13 @@ function DealsBoard() {
           </button>
         ))}
       </nav>
-      {/* The board keeps its source filter in Filter; the lists keep it here. */}
-      {view !== 'prospects' && view !== 'board' && <SourceSelect value={sourceFilter} onChange={setSourceFilter} />}
+      {/* The board keeps its source and channel filters in Filter; the lists keep them here. */}
+      {view !== 'prospects' && view !== 'board' && (
+        <>
+          <SourceSelect value={sourceFilter} onChange={setSourceFilter} />
+          <ChannelSelect value={channelFilter} onChange={setChannelFilter} />
+        </>
+      )}
       </div>
 
       {(TAB_OF[view] === 'notstarted' || TAB_OF[view] === 'closed') && (
@@ -668,6 +695,8 @@ function DealsBoard() {
             onPriorityChange={setPriorityFilter}
             sourceFilter={sourceFilter}
             onSourceChange={setSourceFilter}
+            channelFilter={channelFilter}
+            onChannelChange={setChannelFilter}
             sort={boardSort}
             onSortChange={setBoardSort}
             filtersActive={filtersActive}
@@ -707,7 +736,12 @@ function DealsBoard() {
             <div className="mb-4 rounded-xl border border-clay-hairline bg-white dark:bg-clay-card px-6 py-8 flex flex-col sm:flex-row items-center justify-center gap-5 text-center sm:text-left">
               <Blob state="sleep" size={72} aria-label="No deals on the board yet" />
               <div>
-                {sourceFilter === 'all' ? (
+                {isChannel(channelFilter) || channelFilter === 'unset' ? (
+                  <>
+                    <p className="text-sm font-medium text-clay-ink mb-1">{channelFilter === 'unset' ? 'Every deal in conversation has a main channel' : `No one on ${CHANNEL_FILTERS.find(option => option.value === channelFilter)?.label} in conversation`}</p>
+                    <button type="button" onClick={() => setChannelFilter('all')} className="text-xs font-medium text-clay-lavender hover:underline">Show every channel</button>
+                  </>
+                ) : sourceFilter === 'all' ? (
                   <>
                     <p className="text-sm font-medium text-clay-ink mb-1">No deals on the board yet</p>
                     <p className="text-xs text-clay-muted">Create a deal and it will land in the outreach lane, ready for its first action.</p>
@@ -955,20 +989,42 @@ function DealsBoard() {
               <button type="button" onClick={() => setSweepOpen(true)} className="clay-btn-primary h-9 shrink-0">Sort the pile</button>
             </div>
           )}
-          {toContactDeals.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-clay-hairline p-8 text-center text-sm text-clay-muted">Everyone in Outreach has been contacted.</div>
+          {(toContactDeals.length > 0 || searchQuery.trim() !== '') && (
+            <label className="relative mb-3 block sm:max-w-sm">
+              <span className="sr-only">Search the leads to contact</span>
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-clay-muted" aria-hidden="true" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={event => setSearchQuery(event.target.value)}
+                placeholder="Name, phone or handle"
+                className="h-10 w-full rounded-lg border border-clay-hairline bg-white pl-8 pr-3 text-base text-clay-ink placeholder:text-clay-muted focus:outline-none focus:ring-2 focus:ring-clay-lavender/40 dark:bg-clay-card md:text-sm"
+              />
+            </label>
+          )}
+          {searchQuery.trim() && shownToContact.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-clay-hairline p-8 text-center text-sm text-clay-muted">
+              No lead to contact matches “{searchQuery.trim()}”.
+              {searchEscapeMatches.length > 0 && (
+                <button type="button" onClick={searchAllDeals} className="ml-1.5 font-medium text-clay-lavender hover:underline">
+                  See {searchEscapeMatches.length} further along
+                </button>
+              )}
+            </div>
+          ) : toContactDeals.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-clay-hairline p-8 text-center text-sm text-clay-muted">{channelFilter === 'all' ? 'Everyone in Outreach has been contacted.' : 'No one here on this channel.'}</div>
           ) : (
             <>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-                {(showAllToContact ? toContactDeals : toContactDeals.slice(0, TO_CONTACT_PREVIEW)).map(d => renderDealCard(d))}
+                {(showAllToContact ? shownToContact : shownToContact.slice(0, TO_CONTACT_PREVIEW)).map(d => renderDealCard(d))}
               </div>
-              {toContactDeals.length > TO_CONTACT_PREVIEW && (
+              {shownToContact.length > TO_CONTACT_PREVIEW && (
                 <button
                   type="button"
                   onClick={() => setShowAllToContact(value => !value)}
                   className="mt-3 h-9 rounded-lg px-2 text-sm font-medium text-clay-lavender hover:bg-clay-surface"
                 >
-                  {showAllToContact ? 'Show fewer' : `Show all ${toContactDeals.length}`}
+                  {showAllToContact ? 'Show fewer' : `Show all ${shownToContact.length}`}
                 </button>
               )}
             </>

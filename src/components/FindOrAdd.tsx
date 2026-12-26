@@ -1,8 +1,9 @@
 'use client';
 
 // ─── Find or add ───
-// One box, on every page: type a name, phone or email, then log, open or start a deal. A name
-// that is not in LeadPulse can be added from here, with its details read from its link.
+// One box, on every page: type a name, phone, email or handle, or tap an app to see everyone on
+// it, then log, open or start a deal. A name that is not in LeadPulse can be added from here, with
+// where you talk, where they came from, and its details read from its link.
 // Opens from the + on a phone, from the sidebar on a computer, or with ⌘K.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -13,19 +14,23 @@ import { useCrm } from '@/components/CrmProvider';
 import { FindContext } from '@/components/find-context';
 import { useToast } from '@/components/ToastProvider';
 import Drawing from '@/components/art/Drawing';
+import { ChannelChips, ChannelEntry } from '@/components/channel/MainChannel';
 import LinkFill from '@/components/LinkFill';
 import LogInteractionModal from '@/components/LogInteractionModal';
 import FindRow, { foundKey, foundName } from '@/components/log/FindRow';
-import { AddRow, CloseButton, SearchBox, focusRing } from '@/components/log/WhoView';
+import { AddRow, CloseButton, SearchBox, field, focusRing } from '@/components/log/WhoView';
 import NewDealModal from '@/components/NewDealModal';
 import ModalShell from '@/components/motion/ModalShell';
+import { ACQUISITION_SOURCE_OPTIONS, isAcquisitionSource, type AcquisitionSource } from '@/utils/acquisition-source';
+import type { ChannelKey } from '@/utils/contact-channels';
 import { canAdd, findAccounts, type Found } from '@/utils/find-account';
-import { existingAccount, leadRoute, linkInText, newAccount, routeContact } from '@/utils/lead-apply';
+import { existingAccount, leadRoute, linkInText, newAccount, routeContact, routeWith } from '@/utils/lead-apply';
+import { CHANNEL_WORD } from '@/utils/main-channel';
 import type { PageLead } from '@/utils/page-extract';
 
 type Step =
   | { at: 'find' }
-  | { at: 'add'; name: string; link: string | null }
+  | { at: 'add'; name: string; link: string | null; channel?: ChannelKey | null }
   | { at: 'log'; companyId?: string; contactIds?: string[] }
   | { at: 'deal'; companyId?: string };
 
@@ -76,7 +81,7 @@ export function FindOrAddProvider({ children }: { children: React.ReactNode }) {
         panelClassName="bg-white dark:bg-clay-card md:max-w-md md:rounded-3xl rounded-t-3xl shadow-2xl max-h-[92vh] flex flex-col"
       >
         {step?.at === 'add'
-          ? <AddAccount name={step.name} link={step.link} onClose={close} onDeal={companyId => go({ at: 'deal', companyId })} />
+          ? <AddAccount name={step.name} link={step.link} startChannel={step.channel ?? null} onClose={close} onDeal={companyId => go({ at: 'deal', companyId })} />
           : <FindBox onClose={close} go={go} />}
       </ModalShell>
       <LogInteractionModal
@@ -103,11 +108,12 @@ function FindBox({ onClose, go }: { onClose: () => void; go: (step: Step) => voi
   const { companies, contacts, deals } = useCrm();
   const router = useRouter();
   const [query, setQuery] = useState('');
+  const [channel, setChannel] = useState<ChannelKey | null>(null);
   const link = linkInText(query);
   const known = link ? existingAccount(companies, '', link) : null;
   const found: Found[] = known
     ? findAccounts({ query: known.name, companies: [known], contacts, deals })
-    : findAccounts({ query, companies, contacts, deals });
+    : findAccounts({ query, companies, contacts, deals, channel });
 
   const visit = (href: string) => { onClose(); router.push(href); };
   const logFor = (row: Found) => go({ at: 'log', companyId: row.company?.id, contactIds: row.person ? [row.person.id] : undefined });
@@ -120,8 +126,9 @@ function FindBox({ onClose, go }: { onClose: () => void; go: (step: Step) => voi
         <div className="min-w-0 flex-1"><SearchBox value={query} onChange={setQuery} onEnter={() => found[0] && logFor(found[0])} /></div>
         <CloseButton onClick={onClose} />
       </div>
+      <div className="px-4 pt-2"><ChannelChips value={channel} onChange={setChannel} /></div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-2">
-        <ul aria-label={query.trim() ? 'Found' : 'Recent'}>
+        <ul aria-label={query.trim() ? 'Found' : channel ? `On ${CHANNEL_WORD[channel]}` : 'Recent'}>
           {found.map(row => {
             const { company, deal } = row;
             return (
@@ -141,15 +148,18 @@ function FindBox({ onClose, go }: { onClose: () => void; go: (step: Step) => voi
             );
           })}
         </ul>
-        {!known && canAdd(query, companies) && <AddRow query={query} onAdd={() => go({ at: 'add', name: link ? '' : query.trim(), link })} />}
+        {channel && found.length === 0 && <p className="py-4 text-sm text-clay-muted">No one on {CHANNEL_WORD[channel]}{query.trim() ? ' by that name' : ' yet'}.</p>}
+        {!known && canAdd(query, companies) && <AddRow query={query} onAdd={() => go({ at: 'add', name: link ? '' : query.trim(), link, channel })} />}
       </div>
     </div>
   );
 }
 
-function AddAccount({ name: startName, link, onClose, onDeal }: {
+function AddAccount({ name: startName, link, startChannel, onClose, onDeal }: {
   name: string;
   link: string | null;
+  /** the app they were being looked for on */
+  startChannel: ChannelKey | null;
   onClose: () => void;
   onDeal: (companyId: string) => void;
 }) {
@@ -157,6 +167,11 @@ function AddAccount({ name: startName, link, onClose, onDeal }: {
   const { addToast } = useToast();
   const [name, setName] = useState(startName);
   const [lead, setLead] = useState<PageLead | null>(null);
+  const [channel, setChannel] = useState<ChannelKey | null>(startChannel);
+  /** what Pat typed for each app; until then, what their page says shows */
+  const [typed, setTyped] = useState<Partial<Record<ChannelKey, string>>>({});
+  const handle = channel ? typed[channel] ?? (channel === 'whatsapp' ? '' : lead?.[channel] ?? '') : '';
+  const [source, setSource] = useState<AcquisitionSource | null>(null);
   const [saving, setSaving] = useState<'deal' | 'only' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const twin = existingAccount(companies, name, lead?.website ?? '');
@@ -167,9 +182,9 @@ function AddAccount({ name: startName, link, onClose, onDeal }: {
     setSaving(then);
     setError(null);
     try {
-      const created = await createCompany(newAccount(name, lead));
-      // An email, phone or LINE read from their page is kept as a way to reach the account.
-      const route = lead && leadRoute(lead);
+      const created = await createCompany(newAccount(name, lead, { source, channel }));
+      // What was typed for the app, and an email, phone or LINE read from their page, are kept as ways to reach them.
+      const route = routeWith(lead && leadRoute(lead), channel, handle);
       if (route) await createContact(routeContact(created.id, created.name, route)).catch(() => addToast('Added, but their contact details were not saved.', 'error'));
       if (then === 'deal') onDeal(created.id);
       else { addToast(`${created.name} added`); onClose(); }
@@ -196,6 +211,17 @@ function AddAccount({ name: startName, link, onClose, onDeal }: {
       />
       <LinkFill initialLink={link} onLead={found => { setLead(found); setName(typed => typed.trim() ? typed : found.name ?? ''); }} />
       {twin && <p role="status" className="text-sm text-clay-muted">You already have {twin.name}.</p>}
+      <ChannelEntry
+        channel={channel}
+        value={handle}
+        onChannel={setChannel}
+        onValue={value => channel && setTyped(before => ({ ...before, [channel]: value }))}
+        className={clsx(field, 'h-12')}
+      />
+      <select aria-label="Where they came from" value={source ?? ''} onChange={event => setSource(isAcquisitionSource(event.target.value) ? event.target.value : null)} className={clsx(field, 'h-12', !source && 'text-clay-muted')}>
+        <option value="">Where they came from</option>
+        {ACQUISITION_SOURCE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
       {error && <p role="alert" className="text-sm text-clay-error">{error}</p>}
       <div className="grid gap-2">
         <button type="submit" disabled={Boolean(saving)} className={clsx('inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-clay-ink text-[15px] font-semibold text-clay-canvas disabled:opacity-60', focusRing)}>

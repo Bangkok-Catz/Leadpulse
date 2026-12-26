@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Company, Contact, Deal } from '@/types/crm';
-import { canAdd, findAccounts } from './find-account';
+import { canAdd, dealsByPerson, findAccounts, personFound } from './find-account';
 
 const companies = [
   { id: 'c1', name: 'Test Crumb Bakery', last_contact_date: '2026-12-20' },
@@ -15,6 +15,33 @@ const contacts = [
 ] as unknown as Contact[];
 const deals = [{ id: 'd1', company_id: 'c1', stage: 'contacted', followup_date: null, updated_at: '' }] as Deal[];
 const find = (query: string) => findAccounts({ query, companies, contacts, deals }).map(row => [row.company?.id ?? null, row.person?.id ?? null]);
+
+describe('finding by handle and channel', () => {
+  const handles = [
+    { id: 'h1', name: 'May Example', company_id: 'c1', identity_quality: 'named', instagram: 'maytest', email: 'may@crumbtest.com', line: 'https://line.me/ti/p/abc' },
+  ] as unknown as Contact[];
+
+  it('finds a person by Instagram, email name or number, not by the ".com" everyone has', () => {
+    expect(personFound(handles[0], '@maytest')).toBe(true);
+    expect(personFound(handles[0], 'crumbtest')).toBe(true);
+    expect(personFound(handles[0], 'may@crumbtest.com')).toBe(true);
+    expect(personFound(handles[0], 'com')).toBe(false);
+    expect(personFound(handles[0], 'line')).toBe(false);
+    expect(personFound(contacts[0], '081-234')).toBe(true);
+  });
+
+  it('finds a deal by someone at its account', () => {
+    expect([...dealsByPerson('maytest', deals, handles)]).toEqual(['d1']);
+    expect(dealsByPerson('  ', deals, handles).size).toBe(0);
+  });
+
+  it('lists everyone on one channel, the ones set to it first', () => {
+    const set = companies.map(c => (c.id === 'c4' ? { ...c, main_channel: 'line' as const } : c));
+    const ids = (query: string) => findAccounts({ query, companies: set, contacts, deals, channel: 'line' }).map(row => row.company?.id);
+    expect(ids('')).toEqual(['c4', 'c2']);
+    expect(ids('crumb')).toEqual(['c2']);
+  });
+});
 
 describe('find anyone', () => {
   it('puts names that start with the search first', () => {

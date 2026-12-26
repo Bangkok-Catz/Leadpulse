@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { Company, Contact, Deal, Meeting } from '@/types/crm';
 import * as crm from '@/lib/crm';
+import { mainChannel } from '@/utils/main-channel';
 import { CONSIGNMENT_SOLD_LABEL, PUT_ON_CONSIGNMENT_LABEL } from '@/utils/consignment';
 import { MARKED_WON_LABEL } from '@/utils/deal-close';
 
@@ -127,6 +128,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         acquisition_source: el.acquisition_source ?? null,
         acquisition_campaign: el.acquisition_campaign ?? null,
         market: el.market === 'local' || el.market === 'export' ? el.market : null,
+        main_channel: mainChannel(el),
         account_owner: el.account_owner || 'Pat',
         tags: el.tags || [],
         industry: el.industry,

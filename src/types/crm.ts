@@ -14,6 +14,8 @@ export interface Company {
   acquisition_source?: 'outbound' | 'meta_ad' | 'social_post' | 'press' | 'referral' | 'inbound_other' | null;
   /** optional campaign or ad name for the acquisition source */
   acquisition_campaign?: string | null;
+  /** where Pat and this account talk (utils/main-channel.ts); null = not set */
+  main_channel?: 'line' | 'instagram' | 'whatsapp' | 'phone' | 'email' | null;
   /** Pat's Local / Export choice (utils/account-market.ts); null = not set, rules decide */
   market?: 'local' | 'export' | null;
   account_owner: string;

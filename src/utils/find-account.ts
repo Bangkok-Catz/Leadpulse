@@ -1,10 +1,13 @@
 // ─── Find anyone ───
 // Pure. One search over accounts and the people saved at them: by name, by a person's name,
-// or by a phone, email, LINE or Instagram. Thai is matched as written; accents are ignored.
+// or by a phone, email, LINE, Instagram or WhatsApp, on one channel or all of them. Thai is matched
+// as written; accents are ignored.
 
 import type { Company, Contact, Deal } from '@/types/crm';
+import { channelsOf, type ChannelKey } from './contact-channels';
 import { isCompanyRoute } from './contact-identity';
 import { phoneDigits, sameBusiness } from './lead-apply';
+import { companiesOnChannel, mainChannel } from './main-channel';
 import { openDealsOf } from './touch-form';
 
 export interface Found {
@@ -21,10 +24,37 @@ const plain = (value: string | null | undefined) =>
 
 const startsAWord = (text: string, query: string) => ` ${text}`.includes(` ${query}`);
 
+/** The parts of an address that name someone: ".com" and "lin.ee/" are in too many to mean anything. */
+const emailNames = (email: string | null | undefined) => {
+  const [local, domain = ''] = plain(email).split('@');
+  return [local, domain.split('.')[0]];
+};
+const lineName = (line: string | null | undefined) => plain(line).replace(/(https?:\/\/)?((page\.)?line\.me|lin\.ee)\/(r\/ti\/p\/)?/, '');
+
 function personMatches(contact: Contact, query: string): boolean {
-  if ([contact.name, contact.job_title, contact.email, contact.line, contact.instagram].some(value => plain(value).includes(query.replace(/^@/, '')))) return true;
+  const handle = query.replace(/^@/, '');
+  if (!handle) return false;
+  if ([plain(contact.name), plain(contact.job_title), ...emailNames(contact.email), lineName(contact.line), plain(contact.instagram)].some(value => value.includes(handle))) return true;
+  if (/[@./]/.test(handle) && [contact.email, contact.line].some(value => plain(value).includes(handle))) return true;
   const digits = phoneDigits(query);
   return digits.length >= 4 && [contact.phone, contact.phone_second, contact.whatsapp].some(value => phoneDigits(value).includes(digits));
+}
+
+/** True when a person is found by what was typed: their name, role, number, email or handle. */
+export const personFound = (contact: Contact, typed: string) => personMatches(contact, plain(typed));
+
+/** Deals whose people, or whose account's people, are found by what was typed. */
+export function dealsByPerson(typed: string, deals: readonly Deal[], contacts: readonly Contact[]): Set<string> {
+  const query = plain(typed);
+  if (!query) return new Set();
+  const people = new Set<string>();
+  const accounts = new Set<string>();
+  for (const contact of contacts) {
+    if (!personMatches(contact, query)) continue;
+    people.add(contact.id);
+    if (contact.company_id) accounts.add(contact.company_id);
+  }
+  return new Set(deals.filter(deal => (deal.company_id && accounts.has(deal.company_id)) || (deal.contact_ids ?? []).some(id => people.has(id))).map(deal => deal.id));
 }
 
 export function findAccounts(input: {
@@ -32,15 +62,26 @@ export function findAccounts(input: {
   companies: readonly Company[];
   contacts: readonly Contact[];
   deals: readonly Deal[];
+  /** only accounts on this channel: every one of them, not the first few */
+  channel?: ChannelKey | null;
   limit?: number;
 }): Found[] {
-  const { companies, contacts, deals, limit = 6 } = input;
+  const { contacts: everyone, deals, channel = null, limit = channel ? Infinity : 6 } = input;
+  const reachable = channel ? companiesOnChannel(channel, input.companies, everyone) : null;
+  const companies = reachable ? input.companies.filter(company => reachable.has(company.id)) : input.companies;
+  const contacts = channel ? everyone.filter(contact => contact.company_id || channelsOf(contact)[channel]) : everyone;
   const query = plain(input.query);
   const found = (company: Company | null, person: Contact | null): Found =>
     ({ company, person, deal: openDealsOf(company?.id, deals)[0] ?? null });
   const latestFirst = (a: Company, b: Company) =>
     (b.last_contact_date ?? '').localeCompare(a.last_contact_date ?? '') || a.name.localeCompare(b.name);
 
+  // On one channel: the accounts Pat put there first, then those that only have it on file.
+  if (!query && channel) {
+    return [...companies]
+      .sort((a, b) => Number(mainChannel(b) === channel) - Number(mainChannel(a) === channel) || latestFirst(a, b))
+      .slice(0, limit).map(company => found(company, null));
+  }
   // Nothing typed: the accounts Pat was last in touch with.
   if (!query) {
     return companies.filter(company => company.last_contact_date).sort(latestFirst).slice(0, limit).map(company => found(company, null));

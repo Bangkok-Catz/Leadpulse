@@ -10,11 +10,15 @@ import CompanyDetail from '@/components/CompanyDetail';
 import ContactDetail from '@/components/ContactDetail';
 import CompanyLogo from '@/components/CompanyLogo';
 import AccountMarketChip from '@/components/AccountMarketChip';
+import { ChannelMark, ChannelSelect } from '@/components/channel/MainChannel';
+import MainChannelChip from '@/components/channel/MainChannelChip';
 import DuplicateReview from '@/components/DuplicateReview';
 import EntityAvatar from '@/components/EntityAvatar';
 import { useQuerySelection } from '@/hooks/useQuerySelection';
 import { isCompanyRoute } from '@/utils/contact-identity';
+import { personFound } from '@/utils/find-account';
 import { linkInText, routeContact, type LeadRoute } from '@/utils/lead-apply';
+import { CHANNEL_WORD, isChannel, mainChannel, onChannel, type ChannelFilter } from '@/utils/main-channel';
 import { useBusinessDateKey } from '@/utils/useBusinessDateKey';
 import * as crm from '@/lib/crm';
 import * as sales from '@/lib/sales';
@@ -87,15 +91,6 @@ function savedSort(): AccountSort {
   }
 }
 
-function contactMatches(contact: Contact, q: string): boolean {
-  return (
-    contact.name.toLowerCase().includes(q) ||
-    Boolean(contact.email?.toLowerCase().includes(q)) ||
-    Boolean(contact.phone?.toLowerCase().includes(q)) ||
-    Boolean(contact.job_title?.toLowerCase().includes(q))
-  );
-}
-
 /** The sort button and its grouped menu: Timing, Worth, Other. */
 function SortMenu({ value, onChange }: { value: AccountSort; onChange: (sort: AccountSort) => void }) {
   const [open, setOpen] = useState(false);
@@ -121,10 +116,10 @@ function SortMenu({ value, onChange }: { value: AccountSort; onChange: (sort: Ac
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`Sort by ${ACCOUNT_SORT_LABELS[value].toLowerCase()}`}
-        className="flex h-[46px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-clay-hairline bg-white px-3 text-xs font-medium text-clay-ink dark:bg-clay-card"
+        className="flex h-[46px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-clay-hairline bg-white px-3 text-xs font-medium text-clay-ink max-md:min-w-11 max-md:justify-center dark:bg-clay-card"
       >
-        <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-        {ACCOUNT_SORT_LABELS[value]}
+        <ArrowUpDown className="h-3.5 w-3.5 max-md:h-4 max-md:w-4" aria-hidden="true" />
+        <span className="max-md:hidden">{ACCOUNT_SORT_LABELS[value]}</span>
         <ChevronDown className="hidden h-3.5 w-3.5 text-clay-muted md:block" aria-hidden="true" />
       </button>
       {open && (
@@ -253,6 +248,7 @@ function Accounts() {
   const todayKey = useBusinessDateKey();
   const [market, setMarket] = useState<MarketFilter>('all');
   const [focus, setFocus] = useState<AccountFocus | null>(null);
+  const [channel, setChannel] = useState<ChannelFilter>('all');
   const [search, setSearch] = useState('');
   const [view, setView] = useState<AccountsView>('list');
   // Read on the client only; the list renders after the CRM data loads, never on the server.
@@ -353,9 +349,9 @@ function Accounts() {
   // An account matches on its own fields or on any of its people.
   const { filtered, matchedPeople } = useMemo(() => {
     const matchedPeople = new Map<string, Contact[]>();
-    const inMarket = companies.filter((c) => matchesMarket(markets.get(c.id) ?? { market: null, source: null, country: null }, market) && (!focus || strip.matches(focus, c)));
+    const inMarket = companies.filter((c) => matchesMarket(markets.get(c.id) ?? { market: null, source: null, country: null }, market) && onChannel(channel, c, contactsByCompany.get(c.id) ?? []) && (!focus || strip.matches(focus, c)));
     const matching = !q ? inMarket : inMarket.filter((c) => {
-      const matches = (contactsByCompany.get(c.id) ?? []).filter((contact) => contactMatches(contact, q));
+      const matches = (contactsByCompany.get(c.id) ?? []).filter((contact) => personFound(contact, q));
       const people = matches.filter((contact) => !isCompanyRoute(contact));
       if (people.length) matchedPeople.set(c.id, people);
       return (
@@ -368,10 +364,10 @@ function Accounts() {
     });
     const values = { sales: recentSales, fits: fitValues, stages };
     return { filtered: sortAccounts(matching, sort, followUps, touches, values), matchedPeople };
-  }, [companies, contactsByCompany, q, sort, followUps, touches, markets, market, focus, strip, recentSales, fitValues, stages]);
+  }, [companies, contactsByCompany, q, sort, followUps, touches, markets, market, channel, focus, strip, recentSales, fitValues, stages]);
 
   const peopleWithoutAccount = useMemo(
-    () => contacts.filter((c) => !c.company_id && (!q || contactMatches(c, q))),
+    () => contacts.filter((c) => !c.company_id && (!q || personFound(c, q))),
     [contacts, q],
   );
 
@@ -431,6 +427,9 @@ function Accounts() {
     const waitingLabel = logoWaiting && waiting === 1 ? 'Logo to review' : `${waiting} to review`;
     const status = STATUS_CHIP[company.status] ?? STATUS_CHIP.prospect;
     const call = markets.get(company.id) ?? { market: null, source: null, country: null };
+    const talksOn = mainChannel(company);
+    // Looking at accounts with no channel yet, each row asks for it in place of Local / Export.
+    const asking = channel === 'unset';
     return (
       <div
         key={company.id}
@@ -465,16 +464,20 @@ function Accounts() {
               <span className="truncate">{people.map((p) => p.name).join(', ')}</span>
             </span>
           ) : (
-            <span className="truncate text-xs text-clay-muted md:text-[13px]">{makes}</span>
+            <span className="flex min-w-0 items-center gap-2 text-xs text-clay-muted md:text-[13px]">
+              {talksOn && <ChannelMark channel={talksOn} />}
+              {makes && <span className="truncate">{makes}</span>}
+            </span>
           )}
         </span>
         <span className="pointer-events-none flex flex-col items-end gap-1 md:contents">
-          <span className="hidden md:block"><AccountMarketChip company={company} call={call} quiet /></span>
+          <span className="hidden md:block">{asking ? <MainChannelChip company={company} /> : <AccountMarketChip company={company} call={call} quiet />}</span>
           <span className={clsx('whitespace-nowrap text-xs md:text-[12.5px]', value ? 'text-clay-ink' : when && WHEN_TONE[when.tone])} title={when?.date}>
             {value ?? (when && <><span className="md:hidden">{when.short}</span><span className="hidden md:inline">{when.text}</span></>)}
           </span>
           <span className="flex items-center gap-1 md:contents">
-            {call.market !== 'local' && <span className="md:hidden"><AccountMarketChip company={company} call={call} /></span>}
+            {asking ? <span className="relative z-10 md:hidden"><MainChannelChip company={company} /></span>
+              : call.market !== 'local' && <span className="md:hidden"><AccountMarketChip company={company} call={call} /></span>}
             {showStatus && (company.status === 'prospect' ? <span className="max-md:hidden" /> : (
               <span className={clsx('justify-self-start whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium', status.className)}>
                 {status.label}
@@ -523,6 +526,7 @@ function Accounts() {
           />
         </div>
         <div className="hidden md:block"><MarketTabs value={market} counts={marketCounts} onChange={setMarket} /></div>
+        <ChannelSelect value={channel} onChange={setChannel} className="h-[46px] max-md:min-w-11 max-md:justify-center" short />
         {view === 'list' && <SortMenu value={sort} onChange={setSort} />}
       </div>
       <div className="mb-3 md:hidden"><MarketTabs value={market} counts={marketCounts} onChange={setMarket} /></div>
@@ -545,7 +549,7 @@ function Accounts() {
         </div>
       ) : filtered.length > 0 && list(filtered, true)}
 
-      {view === 'list' && !focus && peopleWithoutAccount.length > 0 && (
+      {view === 'list' && !focus && channel === 'all' && peopleWithoutAccount.length > 0 && (
         <section className="mt-6">
           <h3 className="text-sm font-semibold text-clay-ink mb-2">People without an account ({peopleWithoutAccount.length})</h3>
           <div className="divide-y divide-clay-hairline overflow-hidden rounded-xl border border-clay-hairline bg-white dark:bg-clay-card">
@@ -567,9 +571,10 @@ function Accounts() {
         </section>
       )}
 
-      {!filtered.length && (focus || !peopleWithoutAccount.length) && (
+      {!filtered.length && (focus || channel !== 'all' || !peopleWithoutAccount.length) && (
         <p className="py-10 text-center text-sm text-clay-muted">
-          {focus && !q ? `No accounts under ${FOCUS_LABEL[focus]}.` : `No accounts or people match “${search}”${focus ? ` under ${FOCUS_LABEL[focus]}` : ''}.`}
+          {!q && channel === 'unset' ? 'Every account here has a main channel.'
+            : `${q ? `No accounts or people match “${search}”` : 'No accounts'}${isChannel(channel) ? ` on ${CHANNEL_WORD[channel]}` : channel === 'unset' ? ' with no channel set' : ''}${focus ? ` under ${FOCUS_LABEL[focus]}` : ''}.`}
         </p>
       )}
 

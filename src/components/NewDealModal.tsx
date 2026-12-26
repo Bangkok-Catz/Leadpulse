@@ -14,13 +14,16 @@ import * as crm from '@/lib/crm';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
+import { ChannelMark, ChannelTiles } from '@/components/channel/MainChannel';
 import DayTile, { DayFace, Tile, shortDate } from '@/components/art/Tile';
 import WhoView, { Chip, CloseButton, WhoAvatar, field, focusRing, FormBody } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
 import { ACQUISITION_SOURCE_OPTIONS, normalizeAcquisition } from '@/utils/acquisition-source';
+import type { ChannelKey } from '@/utils/contact-channels';
 import { localDateKey } from '@/utils/deal-board';
 import { SAMPLE_STATUS_OPTIONS, WORKFLOW_LANES, addDaysToDateKey } from '@/utils/deal-workflow';
 import type { Found } from '@/utils/find-account';
+import { mainChannel } from '@/utils/main-channel';
 import { buildNewDeal, firstDate, firstStep, needsDate, type NewDeal, type ProductPick } from '@/utils/new-deal';
 import { likelyPerson, openDealsOf } from '@/utils/touch-form';
 
@@ -80,6 +83,9 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
   const personLine = company && person ? person.name : '';
   const [choosing, setChoosing] = useState(!name);
   const alreadyOpen = openDealsOf(companyId, deals)[0] ?? null;
+  // Where you talk is asked only until the account has an answer; it is saved on the account.
+  const knownChannel = mainChannel(company);
+  const [pickedChannel, setPickedChannel] = useState<ChannelKey | null>(null);
 
   // ─── What ───
   const [product, setProduct] = useState<ProductPick>('Butter');
@@ -91,7 +97,7 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
   const [typedStep, setTypedStep] = useState<string | null>(null);
   const [chosenDate, setChosenDate] = useState<{ date: string | null } | null>(null);
   const [picking, setPicking] = useState(false);
-  const nextStep = typedStep ?? firstStep(lane, company);
+  const nextStep = typedStep ?? firstStep(lane, company && { ...company, main_channel: knownChannel ?? pickedChannel });
   const date = chosenDate ? chosenDate.date : firstDate(lane, today);
 
   // ─── More ───
@@ -116,7 +122,7 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
     const picked = row.person ?? likelyPerson(null, row.company ?? undefined, contacts);
     setCompanyId(row.company?.id ?? null);
     setContactIds(picked ? [picked.id] : []);
-    if (row.company?.id !== companyId) setSource(null);
+    if (row.company?.id !== companyId) { setSource(null); setPickedChannel(null); }
     leaveWho();
   };
   const chooseDate = (next: string | null) => {
@@ -125,11 +131,14 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
     setError(null);
   };
 
-  const saveSource = async (account: Company) => {
-    if (!source) return;
-    const patch = normalizeAcquisition({ acquisition_source: source.source, acquisition_campaign: source.campaign });
-    if (patch.acquisition_source === (account.acquisition_source ?? null) && patch.acquisition_campaign === (account.acquisition_campaign ?? null)) return;
-    await crm.updateCompany(account.id, patch);
+  const saveAccount = async (account: Company) => {
+    const patch: Partial<Company> = {};
+    if (source) {
+      const next = normalizeAcquisition({ acquisition_source: source.source, acquisition_campaign: source.campaign });
+      if (next.acquisition_source !== (account.acquisition_source ?? null) || next.acquisition_campaign !== (account.acquisition_campaign ?? null)) Object.assign(patch, next);
+    }
+    if (pickedChannel) patch.main_channel = pickedChannel;
+    if (Object.keys(patch).length > 0) await crm.updateCompany(account.id, patch);
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -149,8 +158,8 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
     setSaving(true);
     setError(null);
     try {
-      // The source belongs to the account, so it is saved there first.
-      if (company) await saveSource(company);
+      // Where they came from and where you talk belong to the account, so they are saved there first.
+      if (company) await saveAccount(company);
       const activityId = await createDeal(deal);
       addToast(`Deal started · ${name}`, 'success', activityId ? {
         label: 'Undo',
@@ -202,7 +211,12 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
           <WhoAvatar company={company} name={name} />
           <span className="min-w-0">
             <span className="block truncate text-lg font-semibold leading-tight">{name}</span>
-            {personLine && <span className="block truncate text-sm text-clay-muted">{personLine}</span>}
+            {(knownChannel || personLine) && (
+              <span className="flex min-w-0 items-center gap-2 text-sm text-clay-muted">
+                {knownChannel && <ChannelMark channel={knownChannel} />}
+                {personLine && <span className="truncate">{personLine}</span>}
+              </span>
+            )}
           </span>
         </button>
         <CloseButton onClick={onClose} disabled={saving} />
@@ -215,6 +229,8 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
             <button type="button" onClick={() => { onClose(); router.push(`/deals?deal=${alreadyOpen.id}`); }} className={clsx('min-h-11 shrink-0 rounded-lg px-3 font-semibold', focusRing)}>Open it</button>
           </div>
         )}
+
+        {company && !knownChannel && <ChannelTiles value={pickedChannel} onPick={setPickedChannel} />}
 
         <div role="group" aria-label="Product" className="grid grid-cols-4 gap-2">
           {PRODUCTS.map(item => (

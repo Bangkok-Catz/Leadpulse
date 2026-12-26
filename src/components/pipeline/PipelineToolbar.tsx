@@ -6,6 +6,7 @@ import { ChevronDown, SlidersHorizontal, Search, X } from 'lucide-react';
 import type { Deal } from '@/types/crm';
 import type { BoardAttentionFilter, BoardSort } from '@/utils/deal-board';
 import { SOURCE_FILTER_OPTIONS, type SourceFilter } from '@/utils/acquisition-source';
+import { CHANNEL_FILTERS, type ChannelFilter } from '@/utils/main-channel';
 import { formatBaht } from '@/utils/format';
 import AnimatedCount from '@/components/AnimatedCount';
 import type { PipelineOutcomes } from '@/utils/lane-time';
@@ -23,6 +24,8 @@ interface PipelineToolbarProps {
   onPriorityChange: (value: Deal['priority'] | 'all') => void;
   sourceFilter: SourceFilter;
   onSourceChange: (value: SourceFilter) => void;
+  channelFilter?: ChannelFilter;
+  onChannelChange?: (value: ChannelFilter) => void;
   sort: BoardSort;
   onSortChange: (value: BoardSort) => void;
   filtersActive: boolean;
@@ -67,6 +70,8 @@ export default function PipelineToolbar({
   onPriorityChange,
   sourceFilter,
   onSourceChange,
+  channelFilter = 'all',
+  onChannelChange,
   sort,
   onSortChange,
   filtersActive,
@@ -122,13 +127,13 @@ export default function PipelineToolbar({
     ['missing-data', 'Missing data', counts.missingData ?? 0],
   ] as Array<[BoardAttentionFilter, string, number]>).filter(([value, , count]) => count > 0 || attentionFilter === value);
   const lookActive = lookOptions.find(([value]) => value === attentionFilter);
-  const menuCount = (productFilter !== 'all' ? 1 : 0) + (priorityFilter !== 'all' ? 1 : 0) + (sourceFilter !== 'all' ? 1 : 0) + (lookActive ? 1 : 0);
+  const menuCount = (productFilter !== 'all' ? 1 : 0) + (priorityFilter !== 'all' ? 1 : 0) + (sourceFilter !== 'all' ? 1 : 0) + (channelFilter !== 'all' ? 1 : 0) + (lookActive ? 1 : 0);
 
   return (
     <>
     <section className="mb-2 flex flex-wrap items-center gap-2" aria-label="Board filters">
       <label className="relative w-full sm:w-56">
-        <span className="sr-only">Search by client or deal name</span>
+        <span className="sr-only">Search by client, person, number or handle</span>
         <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-clay-muted" />
         <input
           type="search"
@@ -219,6 +224,14 @@ export default function PipelineToolbar({
                     {SOURCE_FILTER_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                   </select>
                 </label>
+                {onChannelChange && (
+                  <label className="text-[11px] font-medium uppercase tracking-wide text-clay-muted">
+                    Main channel
+                    <select value={channelFilter} onChange={event => onChannelChange(event.target.value as ChannelFilter)} className={clsx(select, 'mt-1 normal-case tracking-normal')}>
+                      {CHANNEL_FILTERS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </label>
+                )}
               </div>
               {menuCount > 0 && (
                 <button

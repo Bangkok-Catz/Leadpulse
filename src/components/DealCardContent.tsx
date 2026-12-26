@@ -5,6 +5,7 @@ import type { DealCardPresentation } from '@/utils/deal-card';
 import { isConcreteNextAction, nudgeChipLabel, productNote } from '@/utils/deal-card';
 import { formatBaht } from '@/utils/format';
 import { actionChannel, type ActionChannel } from '@/utils/action-channel';
+import { ChannelMark } from '@/components/channel/MainChannel';
 import CompanyLogo from '@/components/CompanyLogo';
 import LayaGradeChip from '@/components/LayaGradeChip';
 import type { DealGrade } from '@/utils/grade';
@@ -43,7 +44,7 @@ export default function DealCardContent({
   quietNote = null,
   laneTime = null,
 }: DealCardContentProps) {
-  const { contact, companyName, companyLogoUrl, product, nextAction, timing } = presentation;
+  const { contact, companyName, companyLogoUrl, channel: talksOn, product, nextAction, timing } = presentation;
   const hasConcreteNextAction = isConcreteNextAction(deal.next_action);
   const closed = deal.stage === 'closed_won' || deal.stage === 'closed_lost';
   const nudgeText = nudgeChipLabel(nudge);
@@ -68,13 +69,14 @@ export default function DealCardContent({
         </div>
       </div>
 
-      {/* Only a known person is worth a line; "not identified" on most cards is noise. */}
-      {!contact.missing && (
+      {/* Where you talk, once set, and a known person; "not identified" on most cards is noise. */}
+      {(talksOn || !contact.missing) && (
         <div className="flex min-w-0 items-center gap-1.5">
-          <User className={factIcon} aria-hidden="true" />
+          {talksOn && <ChannelMark channel={talksOn} className={clsx('text-[11px]', !contact.missing && 'mr-1.5')} />}
+          {!contact.missing && <><User className={factIcon} aria-hidden="true" />
           <p className="truncate text-[11px] text-clay-muted" title={`${contact.name}${contact.role ? ` · ${contact.role}` : ''}`}>
             {contact.name}{contact.additionalCount > 0 ? ` +${contact.additionalCount}` : ''}{!compact && contact.role ? ` · ${contact.role}` : ''}
-          </p>
+          </p></>}
         </div>
       )}
       {/* A closed deal with no next step says nothing rather than "No next action set yet". */}

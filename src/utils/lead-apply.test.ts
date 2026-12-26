@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMissing, existingAccount, leadDetailCount, leadNotes, leadRoute, linkInText, missingDetails, routeContact } from './lead-apply';
+import { applyMissing, existingAccount, leadDetailCount, leadNotes, leadRoute, linkInText, missingDetails, newAccount, routeContact, routeWith } from './lead-apply';
 import type { PageLead } from './page-extract';
 
 const lead: PageLead = {
@@ -41,6 +41,22 @@ describe('new account from a lead', () => {
       status: 'uncontacted',
       last_contacted_date: null,
     });
+  });
+});
+
+describe('a new account and where you talk', () => {
+  it('adds what was typed to what the page said, and says which came from the page', () => {
+    const both = routeWith(leadRoute(lead), 'instagram', 'https://instagram.com/maisonverte.bkk')!;
+    expect(both).toMatchObject({ email: 'hello@maisonverte.co.th', instagram: 'maisonverte.bkk' });
+    expect(routeContact('c1', 'Maison Verte', both)).toMatchObject({ instagram: 'maisonverte.bkk', notes: 'From their website' });
+    expect(routeContact('c1', 'Maison Verte', routeWith(null, 'whatsapp', ' 0812345678 ')!)).toMatchObject({ whatsapp: '0812345678', email: null, notes: null });
+    expect(routeWith(null, 'line', ' ')).toBeNull();
+    expect(routeWith(null, null, 'x')).toBeNull();
+  });
+
+  it('leaves the channel out when none was picked', () => {
+    expect(newAccount('Maison Verte', null, { channel: 'line', source: 'referral' })).toMatchObject({ main_channel: 'line', acquisition_source: 'referral' });
+    expect(newAccount('Maison Verte', null)).not.toHaveProperty('main_channel');
   });
 });
 
