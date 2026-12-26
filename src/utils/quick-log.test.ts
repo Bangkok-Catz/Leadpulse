@@ -66,7 +66,14 @@ describe('what a tap saves', () => {
   });
 
   it('refuses a sample on a closed deal', () => {
-    expect(() => buildQuickLog({ kind: 'sample', deal: { ...deal, workflow_action: 'parked' }, today })).toThrow(/closed/);
+    expect(() => buildQuickLog({ kind: 'sample', deal: { ...deal, workflow_action: 'parked', followup_date: '2026-12-01' }, today })).toThrow(/closed/);
+  });
+
+  it('a message to a parked deal whose day has come puts it back on the board, and Undo parks it again', () => {
+    const parked = { ...deal, workflow_action: 'parked' as const, park_reason: 'Not now' };
+    const log = buildQuickLog({ kind: 'dm', deal: parked, today });
+    expect(log.dealPatch).toMatchObject({ workflow_action: 'reply', park_reason: null, followup_date: '2026-11-12' });
+    expect(log.before).toMatchObject({ workflow_action: 'parked', park_reason: 'Not now', followup_date: '2026-11-05' });
   });
 
   it('a call moves the follow-up three days on and keeps the lane', () => {

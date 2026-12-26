@@ -4,6 +4,7 @@
 import type { Deal, Meeting, MeetingType } from '@/types/crm';
 import { addDaysToDateKey, getWorkflowAction } from './deal-workflow';
 import { buildInteractionWorkflowUpdate } from './interaction-workflow';
+import { awake, offShelf } from './parked';
 import { TOUCH_GAPS, TOUCH_LIMIT, afterTouch, touchTitle, type Lead } from './prospecting';
 
 const STEP_WORDS: Record<number, string> = { 1: 'First message', 2: 'Gentle follow-up', 3: 'Second follow-up', 4: 'Visit or call', 5: 'Last try' };
@@ -45,13 +46,13 @@ export interface LeadTouch {
  * (a first touch moves it from Reach out) with the next touch dated by the lead ladder.
  */
 export function buildLeadTouch(lead: Lead, type: MeetingType, today: string): LeadTouch {
-  const { deal } = lead;
+  const deal = awake(lead.deal, today);
   const title = touchTitle({ ...lead, route: { ...lead.route, type } });
   const next = afterTouch(lead, today);
   const lane = getWorkflowAction(deal) === 'outreach'
     ? buildInteractionWorkflowUpdate(deal, 'reply', { kind: 'outbound_attempt', outcome: null, interactionDescription: title, channel: type })
     : null;
-  return {
+  return offShelf(lead.deal, {
     title,
     meeting: {
       description: title, type, date: today, company_id: lead.company.id,
@@ -65,5 +66,5 @@ export function buildLeadTouch(lead: Lead, type: MeetingType, today: string): Le
       nudge_stage: deal.nudge_stage ?? null,
     },
     followupDate: next.followup_date,
-  };
+  }, today);
 }

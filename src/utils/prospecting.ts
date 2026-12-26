@@ -1,6 +1,6 @@
 // ─── Today's leads: which prospects to contact today, how, and which touch is next ───
 // Pure. A lead is a prospect's open deal in Outreach or Waiting on reply that the buyer has
-// not answered yet. Each gets the best way in (the owner personally first, then the shop's
+// not answered yet, or a parked one whose date has come (utils/parked.ts). Each gets the best way in (the owner personally first, then the shop's
 // own channel asking for the owner, then a visit) and a five-touch plan; a reply makes it a
 // Pipeline deal like any other. Saving lives in components/TodaysLeads.tsx.
 
@@ -10,11 +10,14 @@ import { CHANNEL_LABEL, channelsOf, ownChannel, type ChannelKey } from './contac
 import { addDaysToDateKey, getWorkflowAction } from './deal-workflow.ts';
 import { countsTowardUnansweredChase } from './interaction-event.ts';
 import { mainChannel } from './main-channel.ts';
+import { awake, isBack } from './parked.ts';
 
 export const TOUCH_LIMIT = 5;
 /** Days to wait after touch 1, 2, 3, 4 before the next one; after touch 5, before "Not now". */
 export const TOUCH_GAPS = [2, 5, 7, 7, 7] as const;
 export const NOT_NOW_DAYS = 60;
+/** Nothing sent for this long: the lead has gone quiet (utils/try-again.ts). */
+export const QUIET_DAYS = 30;
 export const LEADS_PER_DAY = 5;
 /** Of each day's leads, this many are kept for new ones, so a backlog of follow-ups never crowds out fresh shops. */
 export const NEW_SLOTS = 2;
@@ -44,7 +47,7 @@ export interface Lead {
   deal: Deal;
   company: Company;
   stage: LeadStage;
-  /** touches made so far (unanswered sends) */
+  /** touches made so far (unanswered tries) */
   touches: number;
   lastTouch: string | null;
   /** the next touch's number, 1..5; 6 means all five are done: time for "Not now" */
@@ -129,13 +132,43 @@ export function nextDue(touches: number, lastTouch: string | null, followupDate:
   return followupDate && followupDate > planned ? followupDate : planned;
 }
 
-export function isOpenLead(deal: Deal, company: Company | undefined, meetings: Meeting[]): boolean {
+/** One try on the plan: a message, call or email, or a visit Pat made. */
+const isTry = (m: Meeting) =>
+  (m.type === 'meeting' && m.direction === 'outbound') || countsTowardUnansweredChase({ ...m, deal_id: m.deal_id ?? 'account' });
+
+/** On the deal itself, or logged on its account without naming a deal. */
+const aboutDeal = (m: Meeting, deal: Deal) =>
+  m.deal_id ? m.deal_id === deal.id : Boolean(deal.company_id) && m.company_id === deal.company_id;
+
+/** Every try made on a lead so far. */
+export function leadTries(deal: Deal, meetings: readonly Meeting[]): Meeting[] {
+  return meetings.filter(m => aboutDeal(m, deal) && isTry(m));
+}
+
+/** How many tries a lead has had, and the last one's day. A lead back from the shelf after its
+ *  full plan gets one last try, not another five. */
+export function triesSoFar(deal: Deal, meetings: readonly Meeting[], today: string): { touches: number; lastTouch: string | null } {
+  const tries = leadTries(deal, meetings);
+  return {
+    touches: isBack(deal, today) ? Math.min(tries.length, TOUCH_LIMIT - 1) : tries.length,
+    lastTouch: tries.map(m => m.date?.slice(0, 10)).filter(Boolean).sort().at(-1) ?? null,
+  };
+}
+
+/** Written to before, and nothing since for a month or more. */
+export function hasGoneQuiet(lastTouch: string | null, today: string): boolean {
+  return lastTouch !== null && lastTouch <= addDaysToDateKey(today, -QUIET_DAYS);
+}
+
+/** Not answered yet. With `today`, a parked lead whose date has come counts again. */
+export function isOpenLead(deal: Deal, company: Company | undefined, meetings: readonly Meeting[], today?: string): boolean {
   if (!company || company.status !== 'prospect') return false;
-  if (deal.stage === 'closed_won' || deal.stage === 'closed_lost' || deal.park_reason) return false;
-  const lane = getWorkflowAction(deal);
+  const live = today ? awake(deal, today) : deal;
+  if (live.stage === 'closed_won' || live.stage === 'closed_lost' || live.park_reason) return false;
+  const lane = getWorkflowAction(live);
   if (lane !== 'outreach' && lane !== 'reply') return false;
-  if (deal.buyer_reply?.trim()) return false;
-  return !meetings.some(m => m.deal_id === deal.id && m.direction === 'inbound');
+  if (live.buyer_reply?.trim()) return false;
+  return !meetings.some(m => m.direction === 'inbound' && aboutDeal(m, deal));
 }
 
 export function buildTodaysLeads(input: {
@@ -156,17 +189,15 @@ export function buildTodaysLeads(input: {
 
   for (const deal of input.deals) {
     const company = deal.company_id ? companies.get(deal.company_id) : undefined;
-    if (!company || !isOpenLead(deal, company, input.meetings)) continue;
+    if (!company || !isOpenLead(deal, company, input.meetings, input.today)) continue;
     dealIds.add(deal.id);
-    const sends = input.meetings.filter(m => m.deal_id === deal.id && countsTowardUnansweredChase(m));
-    const touches = sends.length;
+    const { touches, lastTouch } = triesSoFar(deal, input.meetings, input.today);
     if (touches === 0) fresh++;
     const route = bestRoute(company, input.contacts);
     if (!route) {
       waiting.push({ deal, company });
       continue;
     }
-    const lastTouch = sends.map(m => m.date?.slice(0, 10)).filter(Boolean).sort().at(-1) ?? null;
     const when = nextDue(touches, lastTouch, deal.followup_date ?? null, input.today);
     if (when > input.today) continue;
     due.push({
@@ -184,6 +215,9 @@ export function buildTodaysLeads(input: {
   due.sort((a, b) => {
     if (a.stage !== b.stage) return a.stage === 'attempting' ? -1 : 1;
     if (a.stage === 'attempting' && a.due !== b.due) return a.due < b.due ? -1 : 1;
+    // Parked until a day Pat picked, and that day has come.
+    const back = Number(isBack(b.deal, input.today)) - Number(isBack(a.deal, input.today));
+    if (back) return back;
     const kept = Number(Boolean(b.deal.kept_at)) - Number(Boolean(a.deal.kept_at));
     if (kept) return kept;
     const fit = (b.fit ?? -1) - (a.fit ?? -1);
