@@ -72,9 +72,9 @@ interface ThisWeekQueueProps {
   onMood?: (state: BlobState) => void;
 }
 
-/** The drawing for a step's channel (utils/quests.ts names them). */
+/** The icon for a step's channel (utils/quests.ts names them). */
 const CHANNEL_ART: Record<Exclude<SeedChannel['key'], 'route'>, DrawingName> = {
-  call: 'call', email: 'email', message: 'dm', meeting: 'visit', sample: 'sample', regular: 'face', funding: 'bank',
+  call: 'call', email: 'email', message: 'dm', meeting: 'visit', sample: 'sample', regular: 'person', funding: 'bank',
 };
 
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';

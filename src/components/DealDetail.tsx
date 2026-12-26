@@ -615,7 +615,7 @@ export default function DealDetail({ deal, onClose, onSaved }: DealDetailProps) 
                 )}
                 {lastTouch && (
                   <span className="ml-auto inline-flex items-center gap-1.5 text-clay-muted" title={`Last touch: ${MEETING_TYPE_LABELS[lastTouch.type]}`}>
-                    <Drawing name={lastTouch.direction === 'inbound' ? 'reply' : TOUCH_ART[lastTouch.type]} bold className="h-5 w-5 text-clay-ink" />
+                    <Drawing name={lastTouch.direction === 'inbound' ? 'reply' : TOUCH_ART[lastTouch.type]} className="h-4 w-4 text-clay-ink" />
                     <span className="sr-only">Last touch: {MEETING_TYPE_LABELS[lastTouch.type]}, </span>
                     {shortDate(lastTouch.date)}
                   </span>

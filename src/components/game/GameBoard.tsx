@@ -85,7 +85,7 @@ export function GameBoard({ counts, tokens, onStop, title = 'Your board', link =
                     goal && bumps[stop.id] > 0 && 'lp-glow',
                   )}
                 >
-                  <Drawing name={STOP_ART[stop.id]} bold className="h-7 w-7 text-clay-ink" />
+                  <Drawing name={STOP_ART[stop.id]} className="h-5 w-5 text-clay-ink" />
                 </span>
               </span>
               <span className="zams-mono mt-1.5 text-[15px] leading-tight tabular-nums text-clay-ink">{counts[stop.id]}</span>
@@ -130,7 +130,7 @@ export function BadgeGrid({ badges, fresh }: { badges: Badge[]; fresh: ReadonlyS
                 isNew && 'lp-shine',
               )}
             >
-              <Drawing name={BADGE_ART[b.id]} pen={isNew} className={clsx('mb-0.5 h-10 w-10', b.unlocked ? 'text-clay-ink' : 'text-clay-muted-soft opacity-60 grayscale', isNew && 'lp-medal')} />
+              <Drawing name={BADGE_ART[b.id]} className={clsx('mb-1 h-6 w-6', b.unlocked ? 'text-clay-ink' : 'text-clay-muted-soft', isNew && 'lp-medal')} />
               <b className={clsx('text-[12.5px] font-semibold', b.unlocked ? 'text-clay-ink' : 'text-clay-muted')}>{b.name}</b>
               {/* How to earn it until it is earned; then when it was. */}
               <span className="text-[11px] leading-tight text-clay-muted" title={b.desc}>{b.unlocked && b.got ? b.got : b.desc}</span>

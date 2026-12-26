@@ -8,7 +8,7 @@ import type { Deal, DealWorkflowAction } from '@/types/crm';
 import { WORKFLOW_LANES } from '@/utils/deal-workflow';
 import { LANE_CRITERIA } from './board-view';
 
-const tile = 'content-start gap-1 px-1.5 py-3 text-center';
+const tile = 'content-start gap-1.5 px-1.5 py-3 text-center';
 
 /* ─── Mobile lane picker: tap Move, choose the lane, then the gate opens ─── */
 export default function LanePickerSheet({
@@ -36,7 +36,7 @@ export default function LanePickerSheet({
         <div className="grid grid-cols-3 gap-2 p-4">
           {WORKFLOW_LANES.map(lane => (
             <Tile key={lane.id} on={currentLane === lane.id} onClick={() => onPick(lane.id)} className={tile}>
-              <LaneIcon lane={lane.id} className="h-11 w-11 text-clay-ink" />
+              <LaneIcon lane={lane.id} className="h-6 w-6" />
               {lane.shortLabel}
               {currentLane !== lane.id && LANE_CRITERIA[lane.id] && <span className="text-[11px] leading-tight text-clay-muted">{LANE_CRITERIA[lane.id]}</span>}
             </Tile>
@@ -45,11 +45,11 @@ export default function LanePickerSheet({
         <div className="grid grid-cols-3 gap-2 border-t border-clay-hairline p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
           {([
             ['won', 'Won', 'won'],
-            ['lost', 'Lost', 'none'],
+            ['lost', 'Lost', 'lost'],
             ['park', 'Park', 'park'],
           ] as const).map(([kind, label, art]) => (
             <Tile key={kind} onClick={() => onExit(kind)} className={tile}>
-              <Drawing name={art} bold className="h-11 w-11 text-clay-ink" />
+              <Drawing name={art} className="h-6 w-6" />
               {label}
             </Tile>
           ))}

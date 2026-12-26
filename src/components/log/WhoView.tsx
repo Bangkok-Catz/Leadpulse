@@ -9,6 +9,8 @@ import type { ReactNode } from 'react';
 import { Search, X } from 'lucide-react';
 import clsx from 'clsx';
 import type { Company, Contact, Deal } from '@/types/crm';
+import CompanyLogo from '@/components/CompanyLogo';
+import EntityAvatar from '@/components/EntityAvatar';
 import Drawing from '@/components/art/Drawing';
 import FindRow, { foundKey, foundName } from '@/components/log/FindRow';
 import { canAdd, findAccounts, type Found } from '@/utils/find-account';
@@ -114,6 +116,13 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
   );
 }
 
+/** Who the form is about: the account's logo, or the person when there is no account. */
+export function WhoAvatar({ company, name }: { company?: Company; name: string }) {
+  return company
+    ? <CompanyLogo src={company.logo_url} name={company.name} id={company.id} size={38} />
+    : <EntityAvatar kind="person" name={name} size={38} interactive={false} />;
+}
+
 /** The last row of a search: what was typed is not in LeadPulse, so add it. */
 export function AddRow({ query, onAdd }: { query: string; onAdd: () => void }) {
   return (
@@ -122,7 +131,7 @@ export function AddRow({ query, onAdd }: { query: string; onAdd: () => void }) {
       onClick={onAdd}
       className={clsx('mt-2 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-clay-card px-3 py-2 text-left dark:bg-white/5', focusRing)}
     >
-      <Drawing name="visit" className="h-10 w-10" />
+      <Drawing name="visit" className="mx-1 h-6 w-6" />
       <span className="min-w-0 truncate text-[15px] font-semibold">{linkInText(query) ? 'Add from this link' : `Add ${query.trim()}`}</span>
     </button>
   );

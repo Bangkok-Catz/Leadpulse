@@ -52,7 +52,7 @@ export default function DealTimeline({ deal }: { deal: Deal }) {
                 title={entry.id === waitingId ? 'Their reply is the latest contact: the next move is yours.' : undefined}
                 className={clsx('relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-clay-ink dark:bg-clay-card', entry.id === waitingId && 'lp-ping')}
               >
-                <Drawing name={artOf(entry)} bold className="h-6.5 w-6.5" />
+                <Drawing name={artOf(entry)} className="h-4.5 w-4.5" />
               </span>
               <div className="min-w-0 flex-1 self-center">
                 <p className="flex items-baseline justify-between gap-2 text-xs">

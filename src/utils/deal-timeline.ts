@@ -12,7 +12,7 @@ export type TimelineKind = 'theirs' | 'ours' | 'note' | 'lane' | 'created';
 export interface TimelineEntry {
   id: string;
   kind: TimelineKind;
-  /** how our own touch went out, for its drawing */
+  /** how our own touch went out, for its icon */
   touch?: MeetingType;
   /** the lane it moved to */
   lane?: DealWorkflowAction;

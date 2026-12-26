@@ -33,7 +33,7 @@ const WAY: Record<QuickKind, { word: string; art: DrawingName }> = {
 
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-lavender';
 
-const wayTile = 'content-start gap-1 px-1 py-2 text-xs! sm:w-20';
+const wayTile = 'content-start gap-1 px-1 py-2.5 text-xs! sm:w-20';
 
 export interface QuestView extends Quest {
   logoUrl?: string | null;
@@ -150,7 +150,7 @@ function QuestRow({ shown }: { shown: Shown }) {
               : <span className="font-semibold text-clay-error">{q.late}d late</span>)}
             {q.held && <span className="font-semibold text-clay-error">On hold — check before contacting</span>}
             {q.tag && <span>{q.tag}</span>}
-            {q.channel && <span className="inline-flex items-center gap-1"><Drawing name={q.channel.art} bold className="h-5 w-5 text-clay-ink" />{q.channel.label}</span>}
+            {q.channel && <span className="inline-flex items-center gap-1"><Drawing name={q.channel.art} className="h-4 w-4 text-clay-ink" />{q.channel.label}</span>}
             {q.detail && (
               <button type="button" aria-expanded={open} aria-controls={detailId} onClick={() => setOpen(v => !v)} className={clsx('inline-flex items-center gap-0.5 hover:text-clay-ink max-md:-my-3', focusRing)}>
                 Details<ChevronDown className={clsx('h-3.5 w-3.5 transition-transform duration-200', open && 'rotate-180')} aria-hidden="true" />
@@ -231,10 +231,10 @@ function QuestRow({ shown }: { shown: Shown }) {
       {!ghost && q.quick && choosing && (
         <div id={choicesId} role="group" aria-label={`Other ways to log ${q.name}`} className={clsx('grid gap-1.5 px-1.5 pb-3 sm:flex sm:flex-wrap sm:pl-[52px]', q.quick.others.length + (q.quick.onForm ? 1 : 0) === 5 ? 'grid-cols-5' : 'grid-cols-4')}>
           {q.quick.others.map(kind => (
-            <Tile key={kind} onClick={() => pick(kind)} className={wayTile}><Drawing name={WAY[kind].art} pen className="h-9 w-9" />{WAY[kind].word}</Tile>
+            <Tile key={kind} onClick={() => pick(kind)} className={wayTile}><Drawing name={WAY[kind].art} className="h-5 w-5" />{WAY[kind].word}</Tile>
           ))}
           {q.quick.onForm && (
-            <Tile onClick={() => { setChoosing(false); q.quick?.onForm?.(); }} label="More, open the full log form" className={wayTile}><Drawing name="more" pen className="h-9 w-9" />More</Tile>
+            <Tile onClick={() => { setChoosing(false); q.quick?.onForm?.(); }} label="More, open the full log form" className={wayTile}><Drawing name="more" className="h-5 w-5" />More</Tile>
           )}
         </div>
       )}
@@ -288,7 +288,7 @@ export function ListNote({ art, testId, action, children }: {
 }) {
   return (
     <div className="flex min-h-11 items-center gap-2.5 border-t border-clay-hairline px-1 text-[13px] text-clay-body" data-testid={testId}>
-      <Drawing name={art} bold className="h-6 w-6 text-clay-ink" />
+      <Drawing name={art} className="h-5 w-5 text-clay-ink" />
       <span className="min-w-0 flex-1">{children}</span>
       {action && <button type="button" onClick={action.onClick} className={clsx('min-h-11 shrink-0 rounded px-1 font-semibold text-clay-lavender hover:underline', focusRing)}>{action.label}</button>}
     </div>
@@ -347,7 +347,7 @@ export default function QuestList({ run, next, done, touchesToday, primed, runPu
 
       {finished && runShown.length === 0 ? (
         <div key={runPulse} className={clsx('flex items-center gap-2.5 rounded-xl bg-clay-mint/20 px-3 py-3 text-[13px] font-medium text-clay-ink', runPulse > 0 && 'lp-drop-in lp-shine')} role="status" data-testid="run-done">
-          <Drawing name="won" bold className={clsx('h-8 w-8', runPulse > 0 && 'lp-medal')} />
+          <Drawing name="won" className={clsx('h-6 w-6', runPulse > 0 && 'lp-medal')} />
           Run done{touchesToday > RUN_SIZE ? `, plus ${touchesToday - RUN_SIZE} extra` : ''}. Anything under Up next still counts.
         </div>
       ) : runShown.length === 0 ? (

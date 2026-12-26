@@ -176,7 +176,7 @@ export function LoggedNote({ entry, today, onFollowup, onUndo, onClose }: {
       className="lp-drop-in fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[80] w-[min(400px,calc(100%-24px))] -translate-x-1/2 rounded-3xl border border-clay-hairline bg-white px-4 py-3 text-clay-ink shadow-2xl lg:bottom-4 dark:bg-clay-card"
     >
       <div className="flex items-center gap-3">
-        <Drawing name={ART[entry.kind]} pen className="h-10 w-10" />
+        <Drawing name={ART[entry.kind]} className="h-6 w-6" />
         <p className="min-w-0 flex-1 leading-snug">
           <b className="block truncate text-[15px] font-semibold">{entry.name}</b>
           <span className="text-[13px] text-clay-muted">{QUICK[entry.kind].label}{next && ` · ${next}`}</span>
@@ -188,7 +188,7 @@ export function LoggedNote({ entry, today, onFollowup, onUndo, onClose }: {
       {dated && (
         <div role="group" aria-label="Next follow-up" className="mt-1 grid grid-cols-3 gap-2">
           {FOLLOWUP_DAYS.map(days => days === null ? (
-            <Tile key="none" small on={entry.days === null} label="None, no follow-up date" onClick={() => onFollowup(null)}><Drawing name="none" />None</Tile>
+            <Tile key="none" small on={entry.days === null} label="None, no follow-up date" onClick={() => onFollowup(null)}><Drawing name="none" className="h-5 w-5" />None</Tile>
           ) : (
             <DayTile key={days} date={addDaysToDateKey(today, days)} today={today} on={entry.days === days} onClick={() => onFollowup(days)} />
           ))}

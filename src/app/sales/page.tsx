@@ -215,7 +215,7 @@ function Sales() {
               )}
               {out.length > 0 && (
                 <a href="#consignment" className="mt-2 inline-flex items-center gap-1.5 text-xs text-clay-muted">
-                  <Drawing name="shelf" bold className="h-5 w-5 text-clay-ink" />
+                  <Drawing name="shelf" className="h-4.5 w-4.5 text-clay-ink" />
                   <span><span className="font-semibold text-clay-ink">{formatBaht(outTotal(out))}</span> out on consignment</span>
                 </a>
               )}

@@ -56,7 +56,7 @@ export default function Sidebar() {
               className={clsx('flex h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px]', here ? 'font-semibold text-clay-ink' : 'text-clay-muted', focusRing)}
             >
               <span className={clsx('rounded-full px-3 py-0.5 transition-colors', here && 'bg-clay-lavender/30')}>
-                <Drawing name={art} bold className="h-7 w-7" />
+                <Drawing name={art} className="h-5.5 w-5.5" />
               </span>
               {label}
             </Link>
@@ -101,7 +101,7 @@ export default function Sidebar() {
                   here ? 'bg-clay-card text-clay-ink' : 'text-clay-muted hover:bg-clay-surface hover:text-clay-ink',
                 )}
               >
-                <Drawing name={art} bold className="h-6 w-6" />
+                <Drawing name={art} className="h-5 w-5" />
                 {label}
               </Link>
             );

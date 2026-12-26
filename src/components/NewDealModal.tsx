@@ -14,8 +14,8 @@ import * as crm from '@/lib/crm';
 import { useCrm } from '@/components/CrmProvider';
 import { useToast } from '@/components/ToastProvider';
 import Drawing, { type DrawingName } from '@/components/art/Drawing';
-import DayTile, { Tile, shortDate } from '@/components/art/Tile';
-import WhoView, { Chip, CloseButton, field, focusRing } from '@/components/log/WhoView';
+import DayTile, { DayFace, Tile, shortDate } from '@/components/art/Tile';
+import WhoView, { Chip, CloseButton, WhoAvatar, field, focusRing } from '@/components/log/WhoView';
 import ModalShell from '@/components/motion/ModalShell';
 import { ACQUISITION_SOURCE_OPTIONS, normalizeAcquisition } from '@/utils/acquisition-source';
 import { localDateKey } from '@/utils/deal-board';
@@ -104,7 +104,6 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
   const [source, setSource] = useState<{ source: string; campaign: string } | null>(null);
   const shownSource = source ?? { source: company?.acquisition_source ?? '', campaign: company?.acquisition_campaign ?? '' };
 
-  const [drawn, setDrawn] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const startRef = useRef<HTMLButtonElement>(null);
 
@@ -120,10 +119,9 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
     if (row.company?.id !== companyId) setSource(null);
     leaveWho();
   };
-  const chooseDate = (key: string, next: string | null) => {
+  const chooseDate = (next: string | null) => {
     setPicking(false);
     setChosenDate({ date: next });
-    setDrawn(key);
     setError(null);
   };
 
@@ -201,7 +199,7 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
     >
       <div className="flex items-center justify-between gap-2 px-4 pt-4">
         <button type="button" disabled={saving} onClick={() => setChoosing(true)} aria-label={`${name}${personLine ? `, ${personLine}` : ''}. Change`} className={clsx('flex min-h-13 min-w-0 items-center gap-2.5 rounded-xl text-left', focusRing)}>
-          <Drawing name="face" className="h-11 w-11" />
+          <WhoAvatar company={company} name={name} />
           <span className="min-w-0">
             <span className="block truncate text-lg font-semibold leading-tight">{name}</span>
             {personLine && <span className="block truncate text-sm text-clay-muted">{personLine}</span>}
@@ -220,8 +218,8 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
 
         <div role="group" aria-label="Product" className="grid grid-cols-4 gap-2">
           {PRODUCTS.map(item => (
-            <Tile key={item.value} on={product === item.value} label={item.label} onClick={() => { setProduct(item.value); setDrawn(item.value); setError(null); }} className="gap-1 pb-2 pt-3 max-[380px]:text-xs">
-              <Drawing name={item.art} className="h-12 w-12" pen={drawn === item.value && product === item.value} />
+            <Tile key={item.value} on={product === item.value} label={item.label} onClick={() => { setProduct(item.value); setError(null); }} className="gap-1.5 py-3 max-[380px]:text-xs">
+              <Drawing name={item.art} />
               {item.word}
             </Tile>
           ))}
@@ -242,15 +240,14 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
         <div role="group" aria-label="When">
           <div className="grid grid-cols-4 gap-2">
             {pages.map(page => (
-              <DayTile key={page} date={page} today={today} on={!picking && date === page} label={page === today ? 'Today' : undefined} pen={drawn === page} onClick={() => chooseDate(page, page)} />
+              <DayTile key={page} date={page} today={today} on={!picking && date === page} label={page === today ? 'Today' : undefined} onClick={() => chooseDate(page)} />
             ))}
-            <Tile small on={picking || Boolean(ownDate)} label={ownDate ? `Pick a date, now ${shortDate(ownDate)}` : 'Pick a date'} onClick={() => { setPicking(true); setChosenDate({ date: ownDate }); setDrawn('pick'); setError(null); }}>
-              {ownDate ? <Drawing name="leaf" day={Number(ownDate.slice(8, 10))} /> : <Drawing name="pick" pen={drawn === 'pick'} />}
-              {ownDate ? shortDate(ownDate).split(' ')[1] : 'Pick'}
+            <Tile small on={picking || Boolean(ownDate)} label={ownDate ? `Pick a date, now ${shortDate(ownDate)}` : 'Pick a date'} onClick={() => { setPicking(true); setChosenDate({ date: ownDate }); setError(null); }}>
+              {ownDate ? <DayFace date={ownDate} /> : <><Drawing name="pick" className="h-5 w-5" />Pick</>}
             </Tile>
             {!needsDate(lane) && (
-              <Tile small on={!picking && !date} label="No date" onClick={() => chooseDate('none', null)}>
-                <Drawing name="none" pen={drawn === 'none'} />
+              <Tile small on={!picking && !date} label="No date" onClick={() => chooseDate(null)}>
+                <Drawing name="none" className="h-5 w-5" />
                 None
               </Tile>
             )}
@@ -262,7 +259,7 @@ function NewDealForm({ startCompanyId, onClose, onAdd, saving, setSaving }: {
 
         <div className="flex min-h-11 justify-end text-[15px] text-clay-muted">
           <button type="button" onClick={() => setMoreOpen(open => !open)} aria-expanded={moreOpen} className={clsx('flex min-h-11 items-center gap-2 rounded-lg pl-2', focusRing)}>
-            {moreOpen ? 'Less' : 'More'} <Drawing name="more" className="h-7.5 w-7.5 text-clay-ink" />
+            {moreOpen ? 'Less' : 'More'} <Drawing name="more" className="h-5 w-5" />
           </button>
         </div>
 
