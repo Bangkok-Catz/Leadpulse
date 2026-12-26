@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Sunday copy of LeadPulse. It looks every day at 09:00 and at login, and copies only when this
+     week has none yet, so a Mac that was off or offline on Sunday catches up. Install: scripts/launchd/README.md -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>ai.leadpulse.weekly-backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/pat/.local/bin/node</string><string>--no-warnings</string>
+    <string>/Users/pat/Projects/LeadPulse/scripts/weekly-backup.ts</string>
+    <string>--if-due</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/pat/Projects/LeadPulse</string>
+  <key>RunAtLoad</key><true/>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/Users/pat/Library/Logs/leadpulse/weekly-backup.log</string>
+  <key>StandardErrorPath</key><string>/Users/pat/Library/Logs/leadpulse/weekly-backup.log</string>
+</dict>
+</plist>

@@ -14,6 +14,7 @@ import { ChannelMark, ChannelSelect } from '@/components/channel/MainChannel';
 import MainChannelChip from '@/components/channel/MainChannelChip';
 import DuplicateReview from '@/components/DuplicateReview';
 import EntityAvatar from '@/components/EntityAvatar';
+import YourData from '@/components/YourData';
 import { useQuerySelection } from '@/hooks/useQuerySelection';
 import { isCompanyRoute } from '@/utils/contact-identity';
 import { personFound } from '@/utils/find-account';
@@ -503,6 +504,7 @@ function Accounts() {
           <p className="text-xs md:text-sm text-clay-muted mt-0.5">{companies.length} accounts · {peopleCount} people</p>
         </div>
         <div className="flex items-center gap-2">
+          <YourData />
           <ViewToggle value={view} onChange={setView} />
           {/* On a phone the + adds one. */}
           <button

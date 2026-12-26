@@ -18,6 +18,7 @@ import type { ConsignmentReport } from '@/utils/consignment';
 import { pairKey } from '@/utils/company-duplicates';
 import { withBuyerReadings, withReplyOnlyReadings, type BuyerReadingRow } from '@/utils/buyer-reading';
 import { stateInputSha256 } from '@/utils/laya-freshness';
+import { readTables, type TableRef } from '@/utils/your-copy';
 
 // Soft-delete (archive) helpers — recoverable, never a hard DELETE.
 export async function softDelete(entity: 'companies' | 'contacts' | 'deals' | 'meetings', id: string) {
@@ -533,6 +534,9 @@ export interface ActivityEvent {
   timestamp: string;
   created_at: string;
 }
+
+/** Every row of these tables, archived ones too, for Pat's own copy (Accounts → Your data). */
+export const readEverything = (tables: readonly TableRef[]) => readTables(supabase, tables);
 
 export async function getActivityEvents(): Promise<ActivityEvent[]> {
   const { data, error } = await supabase

@@ -7,7 +7,8 @@ import { mainChannel } from '@/utils/main-channel';
 import { CONSIGNMENT_SOLD_LABEL, PUT_ON_CONSIGNMENT_LABEL } from '@/utils/consignment';
 import { MARKED_WON_LABEL } from '@/utils/deal-close';
 
-export type ActivityType = 'quick_action' | 'edit' | 'create' | 'delete' | 'restore' | 'merge';
+/** 'backup' is written by the Mac's Sunday job (utils/your-copy.ts), never by the app. */
+export type ActivityType = 'quick_action' | 'edit' | 'create' | 'delete' | 'restore' | 'merge' | 'backup';
 
 export interface ActivityEntry {
   id: string;
