@@ -45,9 +45,9 @@ describe('MessageDraft', () => {
     expect(onSaveApplication).toHaveBeenCalledWith('brioche');
   });
 
-  it('does not ask a vegan kitchen about dairy', () => {
+  it('asks a vegan kitchen what it uses instead of butter', () => {
     render(<MessageDraft deal={deal} company={{ ...company, tags: ['vegan'], what_they_make: 'brownies' }} contacts={[person]} onLog={vi.fn()} />);
-    expect(draftText()).toContain('I saw brownies on your menu.');
+    expect(draftText()).toContain('I saw your brownies: what do you use instead of butter?');
     expect(draftText()).not.toMatch(/do customers ask/);
   });
 

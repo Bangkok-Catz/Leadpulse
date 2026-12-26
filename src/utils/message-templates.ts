@@ -100,9 +100,17 @@ export function isTradeAccount(company: ClassifiableCompany | null | undefined):
   return TRADE_SEGMENTS.has(segmentPainFor(company));
 }
 
-/** Already vegan, plant-based or dairy-free: asking whether customers want it without dairy would sound careless. */
+/** Put on a whole imported list, ordinary restaurants included, so it says nothing about the kitchen. */
+const IMPORT_TAG = 'vegan / bakery foodservice';
+
+/**
+ * Already vegan, plant-based or dairy-free: asking whether customers want it without dairy would
+ * sound careless. A place with vegan options may well cook with dairy butter, so it does not count.
+ */
 export function isDairyFreeAccount(company: ClassifiableCompany | null | undefined): boolean {
-  return Boolean(company) && /vegan|plant-?based|dairy-?free|วีแกน/i.test([company!.name, company!.industry, ...(company!.tags ?? [])].join(' '));
+  if (!company) return false;
+  const words = [company.name, company.industry, ...(company.tags ?? []).filter(tag => tag !== IMPORT_TAG)].join(' | ');
+  return /vegan|plant-?based|dairy-?free|วีแกน/i.test(words) && !/options|friendly/i.test(words);
 }
 
 export interface DraftInput {
@@ -116,7 +124,7 @@ export interface DraftInput {
   application?: string | null;
   /** true for accounts that resell: the draft speaks of their range, not their menu */
   trade?: boolean;
-  /** true for a kitchen that already cooks without dairy: the first message does not ask about it */
+  /** true for a kitchen that already cooks without dairy: the first message asks what it uses instead */
   dairyFree?: boolean;
   /** unanswered sends so far; picks which of the four nudges to draft */
   sendCount?: number;
@@ -244,7 +252,7 @@ export function buildDraft(input: DraftInput): Draft {
         return { subject: intro, body: (trade
           ? `${hello} ผมแพทจาก ${BRAND} ครับ เห็นว่าทางบริษัทมีจำหน่าย ${app || '[สินค้าที่จำหน่าย]'} เลยคิดว่า${product} อาจเหมาะกับกลุ่มสินค้าของคุณครับ สนใจรับ${sample}เพื่อพิจารณาไหมครับ`
           : input.dairyFree
-          ? `${hello} ผมแพทจาก ${BRAND} ครับ เห็นว่าทางร้านมี ${app || '[เมนู]'} เลยคิดว่า${product} อาจน่าลองกับเมนูนี้ครับ สนใจรับ${sample}สำหรับทดลองไหมครับ`
+          ? `${hello} ผมแพทจาก ${BRAND} ครับ เราทำ${product} ในไทย เห็น ${app || '[เมนู]'} ของทางร้านแล้วอยากถามครับ ตอนนี้ใช้อะไรแทนเนยอยู่ครับ เนยของเราใช้กับคุกกี้ บราวนี่ และซอสได้ดีครับ ถ้าอยากลองเทียบกัน ผมส่งให้ฟรี 2 ก้อน ก้อนละ 500 กรัมครับ`
           : `${hello} ผมแพทจาก ${BRAND} ครับ เราทำ${product} ในไทย เห็น ${app || '[เมนู]'} ของทางร้านแล้วอยากถามครับ มีลูกค้าถามหาแบบไม่มีนมวัวบ้างไหมครับ เนยของเราใช้กับคุกกี้ บราวนี่ และซอสได้ดีครับ ถ้าอยากลอง ผมส่งให้ฟรี 2 ก้อน ก้อนละ 500 กรัมครับ`)
           + `\n\n${PROOF.thai}\n${WHOLESALE_LINK}` };
     }
@@ -335,7 +343,7 @@ export function buildDraft(input: DraftInput): Draft {
       return { subject: intro, body: (trade
         ? `${hello} Pat from ${BRAND} here. I saw you carry ${app || '[a product they carry]'}. Would a free 2 × 500g sample of our ${product} be useful to assess for your range?`
         : input.dairyFree
-        ? `${hello} Pat from ${BRAND} here. I saw ${app || '[menu item]'} on your menu. Would a free 2 × 500g sample of our ${product} be useful to test with it?`
+        ? `${hello} Pat from ${BRAND}. We make ${product} in Thailand. I saw your ${app || '[menu item]'}: what do you use instead of butter? Ours works well in cookies, brownies and sauces. If you'd like to compare, I'll send 2 free 500 g blocks.`
         : `${hello} Pat from ${BRAND}. We make ${product} in Thailand. I saw your ${app || '[menu item]'}: do customers ask for a dairy-free version? Ours works well in cookies, brownies and sauces. If you'd like to try it, I'll send 2 free 500 g blocks.`)
         + `\n\n${PROOF.english}\n${WHOLESALE_LINK}` };
   }

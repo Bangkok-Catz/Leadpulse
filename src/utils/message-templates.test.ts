@@ -130,14 +130,20 @@ describe('buildDraft', () => {
     expect(buildDraft({ ...base, kind: 'first_approach', language: 'thai', trade: true }).body).toContain('[สินค้าที่จำหน่าย]');
   });
 
-  it('never asks a kitchen that is already vegan whether customers want it without dairy', () => {
+  it('asks a kitchen that is already vegan what it uses instead of butter, not whether customers want dairy-free', () => {
     expect(isDairyFreeAccount({ name: 'Crumb House', industry: 'Vegan bakery', tags: [] })).toBe(true);
     expect(isDairyFreeAccount({ name: 'Crumb House', industry: 'Food & Beverage', tags: ['cafe', 'Plant-based'] })).toBe(true);
     expect(isDairyFreeAccount({ name: 'Crumb House', industry: 'Bakery', tags: ['cakes'] })).toBe(false);
     expect(isDairyFreeAccount(undefined)).toBe(false);
+    // Vegan options only, or just the tag an imported list came with: they may use dairy butter.
+    expect(isDairyFreeAccount({ name: 'Crumb House', industry: 'Bakery (vegan options)', tags: ['vegan'] })).toBe(false);
+    expect(isDairyFreeAccount({ name: 'Crumb House', industry: 'Vegan-Friendly Restaurant', tags: ['vegan pizza'] })).toBe(false);
+    expect(isDairyFreeAccount({ name: 'Crumb House', industry: 'Restaurant chain', tags: ['vegan / bakery foodservice'] })).toBe(false);
     const first = (language: 'english' | 'thai') => buildDraft({ ...base, kind: 'first_approach', language, application: 'brownies', dairyFree: true }).body;
-    expect(first('english')).toMatch(/^Hi Crumb House team, Pat from VG Saveur here\. I saw brownies on your menu\. Would a free 2 × 500g sample/);
+    expect(first('english').startsWith("Hi Crumb House team, Pat from VG Saveur. We make dairy-free butter in Thailand. I saw your brownies: what do you use instead of butter? Ours works well in cookies, brownies and sauces. If you'd like to compare, I'll send 2 free 500 g blocks.")).toBe(true);
+    expect(first('english')).toContain('https://vgsaveur.com/pages/wholesale');
     expect(first('english')).not.toMatch(/do customers ask/);
+    expect(first('thai')).toMatch(/ตอนนี้ใช้อะไรแทนเนยอยู่ครับ .*ถ้าอยากลองเทียบกัน ผมส่งให้ฟรี 2 ก้อน/);
     expect(first('thai')).not.toMatch(/ไม่มีนมวัว/);
   });
 
