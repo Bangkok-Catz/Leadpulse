@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Company, Contact, Deal, Meeting } from '@/types/crm';
-import { afterTouch, bestRoute, buildTodaysLeads, nextDue, touchLabel, touchTitle } from './prospecting';
+import { afterTouch, bestRoute, buildTodaysLeads, nextDue, touchLabel, touchTitle, countTries, isTry } from './prospecting';
 
 const today = '2026-11-06'; // a Friday
 const company = (id: string, over: Partial<Company> = {}) => ({ id, name: id.toUpperCase(), status: 'prospect', address: null, ...over } as unknown as Company);
@@ -131,6 +131,15 @@ describe('buildTodaysLeads', () => {
     const five = ['2026-08-01', '2026-08-03', '2026-08-08', '2026-08-15', '2026-08-22'].map(d => sent('d-hi', d));
     const back = { ...deals[0], workflow_action: 'parked' as const, park_reason: 'Not now', followup_date: '2026-11-05' };
     expect(buildTodaysLeads({ deals: [back], companies, contacts, meetings: five, fits, today }).today[0]).toMatchObject({ next: 5, due: '2026-11-05' });
+  });
+
+  it('counts an old nudge marked as sent, with the first message that went out unlogged before it', () => {
+    const nudge = sent('d-hi', '2026-07-22', { deal_id: null, company_id: 'hi', type: 'nudge' });
+    expect(isTry(nudge)).toBe(true);
+    expect(isTry({ ...nudge, direction: 'internal' })).toBe(false);
+    expect(countTries([nudge])).toBe(2);
+    expect(countTries([nudge, sent('d-hi', '2026-07-01')])).toBe(2);
+    expect(countTries([])).toBe(0);
   });
 
   it('counts a visit, and a message logged on the account without a deal', () => {

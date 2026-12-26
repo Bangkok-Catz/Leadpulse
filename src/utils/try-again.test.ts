@@ -27,6 +27,11 @@ describe('who went quiet', () => {
     expect(quiet({ deals: [deal('a', { stage: 'research', workflow_action: 'outreach' })], meetings: [sent('a', '2026-07-01', { deal_id: null })] })[0]).toMatchObject({ touches: 1 });
   });
 
+  it('takes an old nudge marked as sent as contacted twice', () => {
+    expect(quiet({ deals: [deal('a')], meetings: [sent('a', '2026-07-22', { deal_id: null, type: 'nudge' })] })[0]).toMatchObject({ touches: 2, lastTouch: '2026-07-22' });
+    expect(quiet({ deals: [deal('a')], meetings: [sent('a', '2026-07-22', { deal_id: null, type: 'nudge', direction: 'internal' })] })).toEqual([]);
+  });
+
   it('brings back one lost for no reply or for timing, the timing one first', () => {
     const out = quiet({
       deals: [deal('a', { stage: 'closed_lost', workflow_action: 'parked', lost_reason: 'no_reply' }), deal('b', { stage: 'closed_lost', workflow_action: 'parked', lost_reason: 'timing', last_outcome: 'Loved it. Revisit in January.' })],

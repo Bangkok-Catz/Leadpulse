@@ -11,7 +11,7 @@ import type { Company, Contact, Deal, Meeting } from '../types/crm';
 import { isDateKey } from './business-time.ts';
 import { addDaysToDateKey, getWorkflowAction } from './deal-workflow.ts';
 import { withJournalEntry } from './interaction-workflow.ts';
-import { QUIET_DAYS, TOUCH_LIMIT, bestRoute, isOpenLead, leadTries, touchLabel, type Route } from './prospecting.ts';
+import { QUIET_DAYS, TOUCH_LIMIT, bestRoute, countTries, isOpenLead, leadTries, touchLabel, type Route } from './prospecting.ts';
 
 export const BACK_PER_DAY = 3;
 /** Butter goes out again from Mon 4 Jan 2027 (Pat, 2026-12-22), so nobody comes back before the day after. */
@@ -93,7 +93,7 @@ export function buildQuietLeads(input: {
       .filter(({ last }) => last)
       .sort((a, b) => Number(b.d.lost_reason === 'timing') - Number(a.d.lost_reason === 'timing') || Number(lost(a.d)) - Number(lost(b.d)) || b.last.localeCompare(a.last) || (b.d.updated_at ?? '').localeCompare(a.d.updated_at ?? ''))[0];
     if (!deal) continue;
-    const touches = leadTries(deal.d, meetings).length;
+    const touches = countTries(leadTries(deal.d, meetings));
     if (touches >= TOUCH_LIMIT) continue;
 
     out.push({
