@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, Lustria, DM_Sans, Martian_Mono } from 'next/font/google';
 import './globals.css';
+import { FindOrAddProvider } from '@/components/FindOrAdd';
 import Sidebar from '@/components/Sidebar';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { CrmProvider } from '@/components/CrmProvider';
@@ -63,12 +64,14 @@ export default function RootLayout({
           <MotionRoot>
             <CrmProvider>
               <ToastProvider>
-                <div className="flex h-screen overflow-hidden bg-clay-canvas text-clay-body">
-                  <Sidebar />
-                  <main className="flex-1 overflow-y-auto pt-14 lg:pt-0">
-                    {children}
-                  </main>
-                </div>
+                <FindOrAddProvider>
+                  <div className="flex h-screen overflow-hidden bg-clay-canvas text-clay-body">
+                    <Sidebar />
+                    <main className="flex-1 overflow-y-auto pt-14 lg:pt-0">
+                      {children}
+                    </main>
+                  </div>
+                </FindOrAddProvider>
               </ToastProvider>
             </CrmProvider>
           </MotionRoot>

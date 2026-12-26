@@ -1,6 +1,7 @@
 // LeadPulse CRM — Supabase Data Layer
 
 import { supabase } from './supabase';
+import { dbError } from '@/lib/db-error';
 import { Company, Contact, Deal, Meeting } from '@/types/crm';
 import { fitFromAnswers, type CompanyFit, type EvidenceRow } from '@/utils/account-profile';
 import type { EnrichmentProposal, ProposalStatus } from '@/utils/proposals';
@@ -23,7 +24,7 @@ export async function softDelete(entity: 'companies' | 'contacts' | 'deals' | 'm
     .from(entity)
     .update({ deleted_at: new Date().toISOString() } as any)
     .eq('id', id);
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 export async function restoreEntity(entity: 'companies' | 'contacts' | 'deals' | 'meetings', id: string) {
@@ -31,7 +32,7 @@ export async function restoreEntity(entity: 'companies' | 'contacts' | 'deals' |
     .from(entity)
     .update({ deleted_at: null } as any)
     .eq('id', id);
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 // ─── Companies ───
@@ -41,13 +42,13 @@ export async function getCompanies(): Promise<Company[]> {
     .select('*')
     .is('deleted_at', null)
     .order('name');
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data || [];
 }
 
 export async function createCompany(company: Omit<Company, 'id' | 'created_at' | 'updated_at'>) {
   const { data, error } = await supabase.from('companies').insert(company).select().single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -55,7 +56,7 @@ export async function updateCompany(id: string, updates: Partial<Company>) {
   const payload: any = { ...updates, updated_at: new Date().toISOString() };
   if (payload.last_contact_date === '') payload.last_contact_date = null;
   const { data, error } = await supabase.from('companies').update(payload).eq('id', id).select().single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -73,19 +74,19 @@ export async function uploadCompanyLogo(companyId: string, file: File): Promise<
   const { error } = await supabase.storage
     .from(COMPANY_LOGO_BUCKET)
     .upload(path, file, { upsert: true, contentType: 'image/webp', cacheControl: '3600' });
-  if (error) throw error;
+  if (error) throw dbError(error);
   return versionedLogoUrl(path);
 }
 
 export async function deleteCompanyLogo(companyId: string): Promise<void> {
   const { error } = await supabase.storage.from(COMPANY_LOGO_BUCKET).remove([logoPath(companyId)]);
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 /** Logos found on accounts' websites, waiting for Pat: companyId → image URL. */
 export async function getLogoProposals(): Promise<Map<string, string>> {
   const { data, error } = await supabase.storage.from(COMPANY_LOGO_BUCKET).list(PROPOSED_LOGO_DIR, { limit: 1000 });
-  if (error) throw error;
+  if (error) throw dbError(error);
   const proposals = new Map<string, string>();
   for (const file of data ?? []) {
     const companyId = companyIdOfLogoFile(file.name);
@@ -116,7 +117,7 @@ export async function acceptLogoProposal(companyId: string): Promise<string> {
   if (missing) throw missing;
   await bucket.remove([logoPath(companyId)]);
   const { error } = await bucket.move(proposedLogoPath(companyId), logoPath(companyId));
-  if (error) throw error;
+  if (error) throw dbError(error);
   const url = versionedLogoUrl(logoPath(companyId));
   await updateCompany(companyId, { logo_url: url });
   return url;
@@ -127,7 +128,7 @@ export async function rejectLogoProposal(companyId: string): Promise<void> {
   const bucket = supabase.storage.from(COMPANY_LOGO_BUCKET);
   await bucket.remove([rejectedLogoPath(companyId)]);
   const { error } = await bucket.move(proposedLogoPath(companyId), rejectedLogoPath(companyId));
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 // ─── Duplicate accounts (supabase/migrations/20261025120000_company_duplicates.sql) ───
@@ -135,7 +136,7 @@ export async function rejectLogoProposal(companyId: string): Promise<void> {
 /** Pairs Pat marked "Not a duplicate", as pairKey() keys. */
 export async function getDuplicateDismissals(): Promise<Set<string>> {
   const { data, error } = await supabase.from('company_duplicate_dismissals').select('company_a, company_b');
-  if (error) throw error;
+  if (error) throw dbError(error);
   return new Set(((data ?? []) as { company_a: string; company_b: string }[]).map((row) => pairKey(row.company_a, row.company_b)));
 }
 
@@ -143,13 +144,13 @@ const orderedPair = (x: string, y: string) => (x < y ? { company_a: x, company_b
 
 export async function dismissDuplicate(x: string, y: string): Promise<void> {
   const { error } = await supabase.from('company_duplicate_dismissals').upsert(orderedPair(x, y), { onConflict: 'company_a,company_b', ignoreDuplicates: true });
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 export async function undismissDuplicate(x: string, y: string): Promise<void> {
   const { company_a, company_b } = orderedPair(x, y);
   const { error } = await supabase.from('company_duplicate_dismissals').delete().eq('company_a', company_a).eq('company_b', company_b);
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 export interface MergeResult {
@@ -163,14 +164,14 @@ export interface MergeResult {
 /** Moves everything from `mergeId` onto `keepId`, fills its empty fields, and archives `mergeId`. */
 export async function mergeCompanies(keepId: string, mergeId: string): Promise<MergeResult> {
   const { data, error } = await supabase.rpc('merge_companies', { keep_id: keepId, merge_id: mergeId });
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data as MergeResult;
 }
 
 /** Undoes a merge: rows moved back, filled fields cleared, the merged account restored. */
 export async function unmergeCompanies(mergeId: string): Promise<void> {
   const { error } = await supabase.rpc('unmerge_companies', { merge_log_id: mergeId });
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 // ─── Contacts ───
@@ -180,7 +181,7 @@ export async function getContacts(): Promise<Contact[]> {
     .select('*')
     .is('deleted_at', null)
     .order('name');
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data || [];
 }
 
@@ -189,7 +190,7 @@ export async function createContact(contact: Omit<Contact, 'id' | 'created_at' |
   // Blank UUID/date fields must be null, never empty strings (22P02 otherwise).
   if (payload.company_id === '') payload.company_id = null;
   const { data, error } = await supabase.from('contacts').insert(payload).select().single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -203,7 +204,7 @@ export async function updateContact(id: string, updates: Partial<Contact>) {
     .eq('id', id)
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -214,7 +215,7 @@ export async function getDeals(): Promise<Deal[]> {
     .select('*')
     .is('deleted_at', null)
     .order('created_at', { ascending: false });
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data || [];
 }
 
@@ -236,13 +237,13 @@ export async function createDeal(deal: Omit<Deal, 'id' | 'created_at' | 'updated
   if (typeof payload.draft_primary_ask === 'string' && !payload.draft_primary_ask.trim()) payload.draft_primary_ask = null;
   payload.value = normalizeDealValue(payload.value);
   const { data, error } = await supabase.from('deals').insert(payload).select().single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
 export async function updateDealStage(id: string, stage: Deal['stage']) {
   const { data, error } = await supabase.from('deals').update({ stage, updated_at: new Date() }).eq('id', id).select().single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -266,7 +267,7 @@ export async function updateDeal(id: string, updates: Partial<Deal>) {
     .eq('id', id)
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -284,7 +285,7 @@ export async function updateDealIfUnchanged(id: string, expectedUpdatedAt: strin
     .eq('updated_at', expectedUpdatedAt)
     .select()
     .maybeSingle();
-  if (error) throw error;
+  if (error) throw dbError(error);
   if (data) return data;
 
   const { data: current, error: currentError } = await supabase
@@ -354,7 +355,7 @@ export async function removeOrderForClosedDeal(dealId: string) {
     .delete()
     .eq('order_id', `deal_${dealId}`)
     .eq('source', 'app_closed_won');
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 /**
@@ -386,7 +387,7 @@ export async function getMeetings(): Promise<Meeting[]> {
     .select('*')
     .is('deleted_at', null)
     .order('date', { ascending: false });
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data || [];
 }
 
@@ -397,7 +398,7 @@ export async function createMeeting(meeting: Omit<Meeting, 'id' | 'created_at'>)
   if (payload.deal_id === '') payload.deal_id = null;
   if (payload.followup_date === '') payload.followup_date = null;
   const { data, error } = await supabase.from('meetings').insert(payload).select().single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -441,7 +442,7 @@ export async function getActivityEvents(): Promise<ActivityEvent[]> {
     .select('*')
     .order('timestamp', { ascending: false })
     .limit(500);
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data || [];
 }
 
@@ -462,7 +463,7 @@ export async function createActivityEvent(event: {
     })
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -473,7 +474,7 @@ export async function updateActivityEvent(id: string, patch: Partial<ActivityEve
     .eq('id', id)
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -495,7 +496,7 @@ export async function getAccountEvents(): Promise<AccountEvent[]> {
     .from('account_events')
     .select('company_id,event_date,amount,product_line,order_id,source')
     .order('event_date', { ascending: true });
-  if (error) throw error;
+  if (error) throw dbError(error);
   return (data || []) as AccountEvent[];
 }
 
@@ -516,7 +517,7 @@ export async function createAccountEvent(event: AccountEvent, source: string = '
     .insert(payload)
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data;
 }
 
@@ -577,7 +578,7 @@ export async function getLatestDealJudgment(dealId: string): Promise<LayaJudgmen
       .maybeSingle(),
     getBuyerReadings({ latest: true, dealId }),
   ]);
-  if (error) throw error;
+  if (error) throw dbError(error);
   const row = (data as LayaJudgmentRow | null) ?? null;
   const merged = row ? withBuyerReadings([row], readings) : [];
   return (await withReplyOnlyReadings(merged, readings, stateInputSha256))[0] ?? null;
@@ -602,7 +603,7 @@ export async function getReviewDecisions(dealId?: string): Promise<ReviewDecisio
     .select('deal_id, input_sha256, decision, base_tier, suggested_tier, momentum, review_reasons, decided_at');
   if (dealId) query = query.eq('deal_id', dealId);
   const { data, error } = await query.order('decided_at', { ascending: false }).limit(dealId ? 20 : 1000);
-  if (error) throw error;
+  if (error) throw dbError(error);
   return (data as ReviewDecisionRow[] | null) ?? [];
 }
 
@@ -612,7 +613,7 @@ export async function addReviewDecision(row: Omit<ReviewDecisionRow, 'decided_at
     .insert(row)
     .select('deal_id, input_sha256, decision, base_tier, suggested_tier, momentum, review_reasons, decided_at')
     .single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data as ReviewDecisionRow;
 }
 
@@ -620,7 +621,7 @@ export async function addReviewDecision(row: Omit<ReviewDecisionRow, 'decided_at
 /** The goal for the month starting on `month` (YYYY-MM-01), or null when none is set. */
 export async function getSalesGoal(month: string): Promise<number | null> {
   const { data, error } = await supabase.from('sales_goals').select('amount').eq('month', month).maybeSingle();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data ? Number(data.amount) : null;
 }
 
@@ -628,7 +629,7 @@ export async function setSalesGoal(month: string, amount: number): Promise<void>
   const { error } = await supabase
     .from('sales_goals')
     .upsert({ month, amount, updated_at: new Date().toISOString() }, { onConflict: 'month' });
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 /**
@@ -647,7 +648,7 @@ export async function getDealJudgmentHistory(dealId?: string): Promise<LayaJudgm
     query.order('scored_at', { ascending: false }).limit(dealId ? 20 : 1000),
     getBuyerReadings({ latest: false, dealId }),
   ]);
-  if (error) throw error;
+  if (error) throw dbError(error);
   return withBuyerReadings((data as LayaJudgmentRow[] | null) ?? [], readings);
 }
 
@@ -661,7 +662,7 @@ export async function getLatestDealJudgments(): Promise<LayaJudgmentRow[]> {
       .not('deal_id', 'is', null),
     getBuyerReadings({ latest: true }),
   ]);
-  if (error) throw error;
+  if (error) throw dbError(error);
   return withReplyOnlyReadings(withBuyerReadings((data as LayaJudgmentRow[] | null) ?? [], readings), readings, stateInputSha256);
 }
 
@@ -674,7 +675,7 @@ export async function getCompanyFits(): Promise<Map<string, CompanyFit>> {
     .select('company_id, status, answers, scored_at')
     .eq('question_set', 'fit')
     .eq('status', 'scored');
-  if (error) throw error;
+  if (error) throw dbError(error);
   const fits = new Map<string, CompanyFit>();
   for (const row of (data ?? []) as Array<{ company_id: string | null; answers: Record<string, { noul?: unknown }> | null; scored_at: string }>) {
     const fit = row.company_id ? fitFromAnswers(row.answers, row.scored_at) : null;
@@ -691,7 +692,7 @@ export async function getCompanyFit(companyId: string): Promise<CompanyFit | nul
     .eq('question_set', 'fit')
     .eq('company_id', companyId)
     .maybeSingle();
-  if (error) throw error;
+  if (error) throw dbError(error);
   const row = data as { answers: Record<string, { noul?: unknown }> | null; scored_at: string; status: string } | null;
   return row?.status === 'scored' ? fitFromAnswers(row.answers, row.scored_at) : null;
 }
@@ -703,7 +704,7 @@ export async function getCompanyEvidence(companyId: string): Promise<EvidenceRow
     .select('entity_type, entity_id, field, value, source_url, source_tier, quote, recorded_at')
     .eq('company_id', companyId)
     .eq('outcome', 'applied');
-  if (error) throw error;
+  if (error) throw dbError(error);
   return (data ?? []) as EvidenceRow[];
 }
 
@@ -712,7 +713,7 @@ export async function getPendingProposals(companyId?: string): Promise<Enrichmen
   let query = supabase.from('enrichment_proposals').select('*').eq('status', 'pending').order('proposed_at', { ascending: true });
   if (companyId) query = query.eq('company_id', companyId);
   const { data, error } = await query;
-  if (error) throw error;
+  if (error) throw dbError(error);
   return (data ?? []) as EnrichmentProposal[];
 }
 

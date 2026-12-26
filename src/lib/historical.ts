@@ -4,6 +4,7 @@
 // simple, read-only signal source.
 
 import { supabase } from '@/lib/supabase';
+import { dbError } from '@/lib/db-error';
 import type { Meeting, Deal } from '@/types/crm';
 
 export interface ReorderSignalRow {
@@ -47,7 +48,7 @@ const fmtBaht = (n: number) => '฿' + Math.round(n).toLocaleString('en-US');
 /** Read the ranked overdue list from the DB view. */
 export async function fetchReorderSignalRows(): Promise<ReorderSignalRow[]> {
   const { data, error } = await supabase.from('reorder_signals').select('*');
-  if (error) throw error;
+  if (error) throw dbError(error);
   return (data as ReorderSignalRow[]) || [];
 }
 

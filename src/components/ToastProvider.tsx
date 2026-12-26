@@ -63,7 +63,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               className={`pointer-events-auto mx-auto px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-3 max-w-sm ${
                 toast.type === 'success'
                   ? 'bg-clay-success text-white'
-                  : 'bg-clay-error text-white'
+                  : 'bg-clay-error-strong text-white'
               }`}
             >
               {toast.type === 'success' ? (

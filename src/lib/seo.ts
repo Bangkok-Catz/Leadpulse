@@ -3,6 +3,7 @@
 // the app only reads, and never calls OpenSEO itself.
 
 import { supabase } from '@/lib/supabase';
+import { dbError } from '@/lib/db-error';
 import type { SeoSnapshot } from '@/utils/seo';
 
 /** The latest reports, newest first: enough of each kind to compare with the one before. */
@@ -14,6 +15,6 @@ export async function getSeoSnapshots(): Promise<SeoSnapshot[]> {
     .order('period_end', { ascending: false })
     .limit(2);
   const results = await Promise.all([read('index'), read('search')]);
-  for (const { error } of results) if (error) throw error;
+  for (const { error } of results) if (error) throw dbError(error);
   return results.flatMap(({ data }) => (data ?? []) as SeoSnapshot[]);
 }

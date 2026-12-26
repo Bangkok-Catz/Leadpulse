@@ -3,6 +3,7 @@
 // the app only reads.
 
 import { supabase } from '@/lib/supabase';
+import { dbError } from '@/lib/db-error';
 import type { SocialSnapshot } from '@/utils/social';
 
 /** Weeks that started on or after `since` ('YYYY-MM-DD'). */
@@ -12,6 +13,6 @@ export async function getSocialSnapshots(since: string): Promise<SocialSnapshot[
     .select('network, period_start, period_end, followers, followers_change, reach, views, interactions, posts, fetched_at')
     .gte('period_start', since)
     .order('period_start', { ascending: true });
-  if (error) throw error;
+  if (error) throw dbError(error);
   return (data ?? []) as SocialSnapshot[];
 }

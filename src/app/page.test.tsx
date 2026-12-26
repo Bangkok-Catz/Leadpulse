@@ -14,16 +14,20 @@ vi.mock('next/link', () => ({
 vi.mock('@/components/blob', () => ({ Blob: () => null }));
 vi.mock('@/components/CreateModal', () => ({ default: () => null }));
 vi.mock('@/components/LogInteractionModal', () => ({
-  default: ({ isOpen, selectedDealId, initialCompanyId, onSave }: {
+  default: ({ isOpen, selectedDealId, initialCompanyId, onSave, afterSave }: {
     isOpen: boolean;
     selectedDealId?: string;
     initialCompanyId?: string;
-    onSave: (meeting: { deal_id: string | null }) => Promise<void>;
+    onSave: (meeting: { deal_id: string | null; company_id: string | null }) => Promise<unknown>;
+    afterSave?: (meeting: { deal_id: string | null; company_id: string | null }) => Promise<unknown>;
   }) =>
     isOpen ? (
       <div data-testid="log-modal">
         Logging {selectedDealId ?? initialCompanyId ?? 'new interaction'}
-        <button onClick={() => void onSave({ deal_id: null })}>Save log</button>
+        {[['Save log', initialCompanyId ?? null], ['Save log for another account', 'someone-else']].map(([label, company_id]) => {
+          const meeting = { deal_id: null, company_id };
+          return <button key={label} onClick={async () => { await onSave(meeting); await afterSave?.(meeting); }}>{label}</button>;
+        })}
       </div>
     ) : null,
 }));
@@ -366,6 +370,20 @@ describe('This week page', () => {
     expect(patch.last_human_touch).toBe(today());
     expect(patch.next_touch_due > today()).toBe(true);
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it('leaves the check-in date alone when the form was switched to another account', async () => {
+    crmApi.updateCompany.mockClear();
+    const addMeeting = vi.fn(async () => {});
+    setCrm({ companies: [makeCompany()], addMeeting });
+    render(<TodayPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Other ways to log Synthetic Bakery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Full log form' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save log for another account' }));
+
+    await waitFor(() => expect(addMeeting).toHaveBeenCalledOnce());
+    expect(crmApi.updateCompany).not.toHaveBeenCalled();
   });
 
   it('merges a CRM-linked reorder signal into the check-ins', () => {

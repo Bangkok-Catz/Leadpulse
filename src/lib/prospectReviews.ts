@@ -13,6 +13,7 @@
 //      alone, so a human decision cannot silently rewrite the evidence.
 
 import { supabase } from './supabase';
+import { dbError } from '@/lib/db-error';
 import { updateDeal } from './crm';
 import type { ReviewDecision, ReviewReasonCode, ReviewRowPayload } from '@/utils/prospectReviewDecision';
 
@@ -64,7 +65,7 @@ export async function saveProspectReview(payload: ReviewRowPayload): Promise<Pro
     .upsert({ ...payload, updated_at: new Date().toISOString() }, { onConflict: 'company_id' })
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data as ProspectReviewRow;
 }
 
@@ -92,7 +93,7 @@ export async function restoreProspectReview(row: ProspectReviewRow): Promise<Pro
     )
     .select()
     .single();
-  if (error) throw error;
+  if (error) throw dbError(error);
   return data as ProspectReviewRow;
 }
 
@@ -102,7 +103,7 @@ export async function restoreProspectReview(row: ProspectReviewRow): Promise<Pro
  */
 export async function clearProspectReview(companyId: string): Promise<void> {
   const { error } = await supabase.from('prospect_reviews').delete().eq('company_id', companyId);
-  if (error) throw error;
+  if (error) throw dbError(error);
 }
 
 /**

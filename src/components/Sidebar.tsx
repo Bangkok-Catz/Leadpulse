@@ -4,8 +4,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CalendarCheck, Building2, Kanban, Receipt, TrendingUp, Zap, Menu, X } from 'lucide-react';
+import { CalendarCheck, Building2, Kanban, Receipt, TrendingUp, Zap, Menu, Search, X } from 'lucide-react';
 import clsx from 'clsx';
+import { useFind } from '@/components/find-context';
 import { useTheme } from '@/components/ThemeProvider';
 import { drawerVariants, overlayVariants, tweenBase, tweenFast } from '@/lib/motion';
 
@@ -46,6 +47,7 @@ function NavList({ pathname, compact, onNavigate }: { pathname: string; compact:
 export default function Sidebar() {
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
+  const { openFind } = useFind();
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -137,6 +139,17 @@ export default function Sidebar() {
               <p className="text-[10px] text-clay-muted">VG Saveur CRM</p>
             </div>
           </div>
+        </div>
+        <div className="px-2 pt-3">
+          <button
+            type="button"
+            onClick={openFind}
+            className="flex min-h-10 w-full items-center gap-2.5 rounded-lg border border-clay-hairline bg-white px-3 text-sm text-clay-muted transition-colors hover:border-clay-lavender hover:text-clay-ink dark:bg-clay-card"
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+            Find or add
+            <kbd className="ml-auto font-sans text-xs text-clay-muted-soft">⌘K</kbd>
+          </button>
         </div>
         <NavList pathname={pathname} compact />
         <div className="p-3 border-t border-clay-hairline">

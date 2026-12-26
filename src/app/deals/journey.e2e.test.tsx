@@ -10,7 +10,7 @@
 // compare the authoritative persisted state" means here.
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Company, Contact, Deal, Meeting } from '@/types/crm';
 
 interface StoreState {
@@ -167,7 +167,7 @@ import { CrmProvider, useCrm } from '@/components/CrmProvider';
 import DealDetail from '@/components/DealDetail';
 import { localDateKey } from '@/utils/deal-board';
 import { addDaysToDateKey } from '@/utils/deal-workflow';
-import { LANE_PLAYBOOKS } from '@/utils/lane-playbook';
+import { QUICK_FOLLOWUP_DAYS } from '@/utils/quick-log';
 
 const company: Company = {
   id: 'company-1',
@@ -239,6 +239,17 @@ function Harness() {
 
 const persist = (state: { deals: Deal[] }) => state.deals.find(d => d.id === 'deal-1')!;
 const meetingRows = () => store.state.meetings;
+const tapInForm = (form: HTMLElement, ...names: string[]) => {
+  for (const name of names) fireEvent.click(within(form).getByRole('button', { name }));
+};
+/** Log touch → Email, with a note → Log */
+const logOutreach = async () => {
+  fireEvent.click(screen.getByRole('button', { name: /Log touch/i }));
+  const form = await screen.findByRole('form');
+  tapInForm(form, 'Email', 'Note');
+  fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Sent the intro email' } });
+  tapInForm(form, 'Log');
+};
 
 describe('end-to-end journey on synthetic fixtures', () => {
   beforeEach(() => {
@@ -264,40 +275,29 @@ describe('end-to-end journey on synthetic fixtures', () => {
     );
     await screen.findByRole('button', { name: /Log touch/i });
 
-    // 1 ── log the outreach and wait for a reply: no reply is recorded, no outcome invented.
-    fireEvent.click(screen.getByRole('button', { name: /Log touch/i }));
-    fireEvent.change(await screen.findByLabelText('What happened'), {
-      target: { value: 'Sent the intro email' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    // 1 ── log the first email: the deal waits on a reply by itself, no reply is recorded, no outcome invented.
+    await logOutreach();
     await waitFor(() => expect(meetingRows()).toHaveLength(1));
 
-    expect(meetingRows()[0]).toMatchObject({ type: 'call', direction: 'outbound', deal_id: 'deal-1' });
+    expect(meetingRows()[0]).toMatchObject({ type: 'email', direction: 'outbound', deal_id: 'deal-1' });
     expect(persist(store.state as any)).toMatchObject({ workflow_action: 'reply', stage: 'contacted' });
     expect(persist(store.state as any).last_outcome).toMatch(/waiting on reply/);
-    // The deal had no date, so the Waiting on reply playbook filled its date and next action.
+    // The deal had no date, so it gets the next one; the next step Pat wrote is never replaced.
     expect(persist(store.state as any)).toMatchObject({
-      followup_date: addDaysToDateKey(localDateKey(), LANE_PLAYBOOKS.reply!.days),
-      next_action: LANE_PLAYBOOKS.reply!.nextAction,
+      followup_date: addDaysToDateKey(localDateKey(), QUICK_FOLLOWUP_DAYS),
+      next_action: 'Send the intro email',
     });
 
     // 2 ── the client replies, and the user chooses a direct follow-up with a new date.
+    await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: /Log touch/i }));
-    fireEvent.change(await screen.findByLabelText('What happened'), {
-      target: { value: 'Buyer called back asking for pricing' },
-    });
-    fireEvent.click(screen.getByRole('radio', { name: /They replied/i }));
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Record reply and schedule the follow-up/i }));
-    // The lane move needs a date, so it OWNS the deal schedule for this save — Keep and
-    // Clear are not offered on top of it.
-    expect(screen.queryByRole('radio', { name: 'Keep' })).toBeNull();
-    expect(screen.queryByRole('radio', { name: 'None' })).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Pick date' }));
-    fireEvent.change(screen.getByLabelText(/Next follow-up date/i), { target: { value: '2099-09-25' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    tapInForm(await screen.findByRole('form'), 'Reply', 'Note', 'More', 'Follow-up');
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Buyer called back asking for pricing' } });
+    // The lane move needs a date, so None is not offered on top of it.
+    expect(screen.queryByRole('button', { name: 'No follow-up date' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick a date' }));
+    fireEvent.change(screen.getByLabelText('Next follow-up date'), { target: { value: '2099-09-25' } });
+    tapInForm(screen.getByRole('form'), 'Log');
 
     await waitFor(() => expect(meetingRows()).toHaveLength(2));
     expect(meetingRows()[0]).toMatchObject({ direction: 'inbound', outcome: null, deal_id: 'deal-1' });
@@ -416,9 +416,10 @@ describe('end-to-end journey on synthetic fixtures', () => {
     await screen.findByRole('button', { name: /Log touch/i });
 
     fireEvent.click(screen.getByRole('button', { name: /Log touch/i }));
-    fireEvent.click(await screen.findByRole('radio', { name: 'Note' }));
-    fireEvent.change(screen.getByLabelText('What happened'), { target: { value: 'Reminder to self' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const form = await screen.findByRole('form');
+    tapInForm(form, 'More', 'Only a note');
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'Reminder to self' } });
+    tapInForm(form, 'Log');
 
     await waitFor(() => expect(meetingRows()).toHaveLength(1));
     expect(meetingRows()[0]).toMatchObject({ type: 'note', direction: 'internal' });
@@ -434,17 +435,13 @@ describe('end-to-end journey on synthetic fixtures', () => {
     await screen.findByRole('button', { name: /Log touch/i });
 
     store.state.failNextDealWrite = new Error('network down');
-    fireEvent.click(screen.getByRole('button', { name: /Log touch/i }));
-    fireEvent.change(await screen.findByLabelText('What happened'), { target: { value: 'Sent the intro email' } });
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await logOutreach();
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/deal update was not confirmed/i);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/deal did not update/i);
     expect(meetingRows()).toHaveLength(1);
     expect(persist(store.state as any).workflow_action).toBe('outreach');
 
-    fireEvent.click(screen.getByRole('button', { name: /Retry deal update/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update the deal again' }));
 
     await waitFor(() => expect(persist(store.state as any).workflow_action).toBe('reply'));
     // The interaction was written once; only the deal update was retried.
@@ -463,11 +460,7 @@ describe('end-to-end journey on synthetic fixtures', () => {
     // Another surface moved the deal after this editor read it.
     store.state.deals[0] = { ...store.state.deals[0], workflow_action: 'sample', stage: 'proposal', updated_at: '2026-09-14T05:00:00.000Z' };
 
-    fireEvent.click(screen.getByRole('button', { name: /Log touch/i }));
-    fireEvent.change(await screen.findByLabelText('What happened'), { target: { value: 'Sent the intro email' } });
-    fireEvent.click(screen.getByRole('button', { name: /More: move lane/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Log outreach and wait for reply/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await logOutreach();
 
     expect((await screen.findByRole('alert')).textContent).toMatch(/changed while the interaction was saving/i);
     expect(persist(store.state as any).workflow_action).toBe('sample');

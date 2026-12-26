@@ -137,3 +137,23 @@ export function linkInText(text: string | null | undefined): string | null {
   if (url) return url.replace(/[.,;)]+$/, '');
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(value) ? value : null;
 }
+
+/** The fields a new account starts with: a name, plus whatever its link said about it. */
+export function newAccount(name: string, lead: PageLead | null): Omit<Company, 'id' | 'created_at' | 'updated_at'> {
+  return {
+    name: name.trim(),
+    status: 'prospect',
+    lead_source: '',
+    acquisition_source: null,
+    acquisition_campaign: null,
+    account_owner: 'Pat',
+    last_contact_date: null,
+    tags: [],
+    industry: null,
+    size: 'B',
+    address: lead?.address ?? null,
+    website: lead?.website ?? null,
+    logo_url: lead?.logoUrl ?? null,
+    notes: (lead && leadNotes(lead)) || null,
+  };
+}
