@@ -93,6 +93,25 @@ describe('MessageDraft', () => {
     expect(screen.queryByLabelText('Their menu item or recipe')).toBeNull();
   });
 
+  it('answers what they said, and logs which one it was', () => {
+    const onLog = vi.fn();
+    render(<MessageDraft deal={deal} company={company} contacts={[person]} onLog={onLog} />);
+    expect(screen.queryByRole('radiogroup', { name: 'What they said' })).toBeNull();
+    fireEvent.change(situation(), { target: { value: 'they_said' } });
+    expect(draftText()).toMatch(/^Of course\. What's the main thing to think over/);
+    fireEvent.click(screen.getByRole('radio', { name: 'Too expensive' }));
+    expect(draftText()).toMatch(/What do you pay per kilo now/);
+    fireEvent.click(screen.getByRole('radio', { name: 'ไทย' }));
+    expect(draftText()).toMatch(/กิโลละเท่าไร/);
+    fireEvent.click(screen.getByRole('button', { name: 'Sent it, log' }));
+    expect(onLog).toHaveBeenLastCalledWith('dm', 'Answered "Too expensive"');
+  });
+
+  it('does not offer those answers on a condensed milk deal', () => {
+    render(<MessageDraft deal={{ ...deal, product: 'Condensed Milk' } as Deal} company={company} contacts={[person]} onLog={vi.fn()} />);
+    expect([...situation().options].map(o => o.value)).not.toContain('they_said');
+  });
+
   it('logs as an email when there is an address, otherwise as a DM', () => {
     const onLog = vi.fn();
     const { unmount } = render(<MessageDraft deal={deal} company={company} contacts={[route, person]} onLog={onLog} />);
