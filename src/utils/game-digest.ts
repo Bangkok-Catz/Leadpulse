@@ -16,6 +16,7 @@ import { laneTimelines, type LaneEvent } from './lane-time';
 import { mainChannel } from './main-channel';
 import type { TodaysLeads } from './prospecting';
 import { QUICK, type QuickKind } from './quick-log';
+import { draftForStep, type RunDraft } from './run-drafts';
 import { WAITING_KINDS, buildQuestSeeds, type CheckInTier, type QuestSeed } from './quests';
 import type { ThisWeekQueue } from './this-week-queue';
 
@@ -24,6 +25,8 @@ export interface GameDigest {
   touchesToday: number;
   /** what is left of today's run, biggest step first */
   run: QuestSeed[];
+  /** the message for each step that is one, by the step's key */
+  drafts?: ReadonlyMap<string, RunDraft>;
   /** Mondays: last week's touches against the best week before it */
   lastWeek: { touches: number; best: number; bestStart: string | null } | null;
 }
@@ -67,6 +70,12 @@ export function buildGameDigest(input: {
   const open = seeds.filter(q => !isQuestDone(q, done));
   const { run } = pickRun(open, Math.max(0, RUN_SIZE - touchesToday)) as unknown as { run: QuestSeed[] };
 
+  const drafts = new Map<string, RunDraft>();
+  for (const seed of run) {
+    const draft = draftForStep(seed, { deals, companies: companiesById, contacts, meetings, today });
+    if (draft) drafts.set(seed.key, draft);
+  }
+
   let lastWeek: GameDigest['lastWeek'] = null;
   const thisWeek = weekStart(today);
   if (today === thisWeek) {
@@ -76,7 +85,7 @@ export function buildGameDigest(input: {
     lastWeek = { touches, best: best.count, bestStart: best.starts.at(-1) ?? null };
   }
 
-  return { streak: readStreak(days, today), touchesToday, run, lastWeek };
+  return { streak: readStreak(days, today), touchesToday, run, drafts, lastWeek };
 }
 
 /* ── Buttons: one tap on the phone logs the step the way the app does ── */

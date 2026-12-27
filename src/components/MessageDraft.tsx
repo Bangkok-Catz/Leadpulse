@@ -10,8 +10,7 @@ import clsx from 'clsx';
 import { Copy, Mail, Phone } from 'lucide-react';
 import type { Company, Contact, Deal } from '@/types/crm';
 import { useToast } from '@/components/ToastProvider';
-import { draftRecipient } from '@/utils/lead-brief';
-import { getWorkflowAction } from '@/utils/deal-workflow';
+import { draftStart } from '@/utils/run-drafts';
 import {
   NUDGE_LIMIT,
   OBJECTIONS,
@@ -20,13 +19,8 @@ import {
   USES_APPLICATION,
   answersObjections,
   buildDraft,
-  defaultDraftLanguage,
-  defaultTemplateKind,
   hasBlanks,
-  isDairyFreeAccount,
   isNudge,
-  isTradeAccount,
-  nudgeStep,
   segmentPainFor,
   type DraftLanguage,
   type Objection,
@@ -68,34 +62,15 @@ export default function MessageDraft({
 }) {
   const { addToast } = useToast();
 
-  // Who the message goes to: a person on the deal if there is one; channels may come from
-  // the account's routes (info@, front desk) when the person has none.
-  const { person, email, phone } = useMemo(() => {
-    const onDeal = contacts.filter(c => (deal.contact_ids ?? []).includes(c.id));
-    const atCompany = company ? contacts.filter(c => c.company_id === company.id) : [];
-    // A person on the deal, else the account's decision maker: an owner saved from the owner
-    // search is not linked to the deal, and the message should still be written to them.
-    const person = draftRecipient(deal, company, contacts);
-    const pool = [...(person ? [person] : []), ...onDeal, ...atCompany];
-    return {
-      person,
-      email: pool.find(c => c.email?.trim())?.email?.trim() ?? null,
-      phone: pool.find(c => c.phone?.trim())?.phone?.trim() ?? null,
-    };
-  }, [contacts, deal, company]);
-
+  // Who it goes to, the situation and the language: the same start the morning message uses.
+  const start = useMemo(() => draftStart({ deal, company, contacts, sendCount, quiet }), [deal, company, contacts, sendCount, quiet]);
+  const { person, email, phone, trade, dairyFree } = start;
   const pain = useMemo(() => segmentPainFor(company), [company]);
-  const trade = useMemo(() => isTradeAccount(company), [company]);
-  const dairyFree = useMemo(() => isDairyFreeAccount(company), [company]);
-  const [kind, setKind] = useState<TemplateKind>(() => defaultTemplateKind({
-    lane: getWorkflowAction(deal), companyStatus: company?.status, sampleStatus: deal.sample_status, sendCount, quiet,
-  }));
-  const [language, setLanguage] = useState<DraftLanguage>(() => defaultDraftLanguage({
-    contactLanguage: person?.outreach_language, buyerReply: deal.buyer_reply, contactName: person?.name, contactPhone: phone, company,
-  }));
-  const [application, setApplication] = useState(company?.what_they_make ?? '');
+  const [kind, setKind] = useState<TemplateKind>(start.kind);
+  const [language, setLanguage] = useState<DraftLanguage>(start.language);
+  const [application, setApplication] = useState(start.application);
   // Which of the four nudges: from the unanswered sends, until Pat picks another.
-  const [step, setStep] = useState(() => nudgeStep(sendCount));
+  const [step, setStep] = useState(start.step);
   const [objection, setObjection] = useState<Objection>(OBJECTIONS[0].key);
   // null = show the generated draft; a string = Pat's edit, kept until he switches template or language.
   const [edited, setEdited] = useState<string | null>(null);

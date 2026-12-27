@@ -32,7 +32,7 @@ export interface DigestGrowth {
 }
 
 export interface DailyDigest {
-  /** Telegram HTML (b, a) with every value escaped. */
+  /** Telegram HTML (b, i, a, pre) with every value escaped. */
   text: string;
   /** one tap per run step, sent only once the bot's buttons can reach the app */
   buttons?: InlineButton[][];
@@ -69,17 +69,44 @@ function runLine(seed: GameDigest['run'][number]): string {
   return [`<b>${escapeHtml(seed.name)}</b>`, escapeHtml(seed.action), when && escapeHtml(when)].filter(Boolean).join(' · ');
 }
 
+/** Telegram takes 4,096 characters a message; the counts and links under the run need the rest. */
+const RUN_CHARS = 3400;
+
+/** Today's run, each message step with its draft in a box that copies when tapped. A draft that
+ *  would make the message too long is left in the app. */
+function runWithDrafts(run: GameDigest['run'], drafts: GameDigest['drafts']): string[] {
+  if (!drafts?.size) return run.map(seed => `• ${runLine(seed)}`);
+  const out: string[] = [];
+  // Every step's own line goes in whatever happens, so the drafts share what is left.
+  let left = RUN_CHARS - run.reduce((sum, seed) => sum + runLine(seed).length + 4, 0);
+  run.forEach((seed, i) => {
+    if (i > 0) out.push('');
+    out.push(`• ${runLine(seed)}`);
+    const draft = drafts.get(seed.key);
+    if (!draft) return;
+    const lines = 'note' in draft ? [`<i>${escapeHtml(draft.note)}</i>`] : [
+      ...(draft.blanks.length ? [`<i>Fill in ${escapeHtml(draft.blanks.join(' and '))} before you send</i>`] : []),
+      `<pre>${escapeHtml(draft.body)}</pre>`,
+    ];
+    const size = lines.join('\n').length + 1;
+    if (size > left) { out.push('<i>Draft is in LeadPulse</i>'); left -= 30; return; }
+    left -= size;
+    out.push(...lines);
+  });
+  return out;
+}
+
 const dayWord = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
 /** The game's lines: last week (Mondays), the streak, then today's run. */
 function gameLines(game: GameDigest): string[] {
-  const { streak, lastWeek, run, touchesToday } = game;
+  const { streak, lastWeek, run, touchesToday, drafts } = game;
   return [
     ...(lastWeek
       ? [`Last week: ${lastWeek.touches} ${lastWeek.touches === 1 ? 'touch' : 'touches'} · best week ${lastWeek.best}${lastWeek.bestStart ? ` (${shortDate(lastWeek.bestStart)})` : ''}`]
       : []),
     `Streak: ${dayWord(streak.current)} · best ${streak.best}`,
-    ...(run.length > 0 ? ['', `<b>Today's run · ${Math.min(touchesToday, RUN_SIZE)}/${RUN_SIZE}</b>`, ...run.map(seed => `• ${runLine(seed)}`)] : []),
+    ...(run.length > 0 ? ['', `<b>Today's run · ${Math.min(touchesToday, RUN_SIZE)}/${RUN_SIZE}</b>`, ...runWithDrafts(run, drafts)] : []),
   ];
 }
 
