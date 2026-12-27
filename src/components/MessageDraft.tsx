@@ -14,9 +14,11 @@ import { draftRecipient } from '@/utils/lead-brief';
 import { getWorkflowAction } from '@/utils/deal-workflow';
 import {
   NUDGE_LIMIT,
+  OBJECTIONS,
   TEMPLATE_KINDS,
   TEMPLATE_LABEL,
   USES_APPLICATION,
+  answersObjections,
   buildDraft,
   defaultDraftLanguage,
   defaultTemplateKind,
@@ -27,6 +29,7 @@ import {
   nudgeStep,
   segmentPainFor,
   type DraftLanguage,
+  type Objection,
   type TemplateKind,
 } from '@/utils/message-templates';
 
@@ -93,15 +96,18 @@ export default function MessageDraft({
   const [application, setApplication] = useState(company?.what_they_make ?? '');
   // Which of the four nudges: from the unanswered sends, until Pat picks another.
   const [step, setStep] = useState(() => nudgeStep(sendCount));
+  const [objection, setObjection] = useState<Objection>(OBJECTIONS[0].key);
   // null = show the generated draft; a string = Pat's edit, kept until he switches template or language.
   const [edited, setEdited] = useState<string | null>(null);
 
   const draft = useMemo(
-    () => buildDraft({ kind, language, companyName: company?.name ?? deal.client ?? '', contactName: person?.name, product: deal.product, application, trade, dairyFree, sendCount: step }),
-    [kind, language, company, deal.client, deal.product, person, application, trade, dairyFree, step],
+    () => buildDraft({ kind, language, companyName: company?.name ?? deal.client ?? '', contactName: person?.name, product: deal.product, application, trade, dairyFree, sendCount: step, objection }),
+    [kind, language, company, deal.client, deal.product, person, application, trade, dairyFree, step, objection],
   );
   const body = edited ?? draft.body;
-  const title = isNudge(kind) ? `Nudge ${step} of ${NUDGE_LIMIT} sent` : `${TEMPLATE_LABEL[kind]} message sent`;
+  const title = isNudge(kind) ? `Nudge ${step} of ${NUDGE_LIMIT} sent`
+    : kind === 'they_said' ? `Answered "${OBJECTIONS.find(o => o.key === objection)?.label}"`
+    : `${TEMPLATE_LABEL[kind]} message sent`;
 
   const copy = async () => {
     try {
@@ -125,7 +131,7 @@ export default function MessageDraft({
           onChange={event => { setKind(event.target.value as TemplateKind); setEdited(null); }}
           className="h-8 min-w-0 flex-1 rounded-lg border border-clay-hairline bg-transparent px-2 text-xs text-clay-ink focus:border-clay-ink/40 focus:outline-none"
         >
-          {TEMPLATE_KINDS.map(k => (
+          {TEMPLATE_KINDS.filter(k => k !== 'they_said' || answersObjections(deal.product, trade)).map(k => (
             <option key={k} value={k}>{TEMPLATE_LABEL[k]}</option>
           ))}
         </select>
@@ -147,6 +153,16 @@ export default function MessageDraft({
             </button>
           ))}
           <span className="text-xs text-clay-muted">{['reminder', 'new reason', 'yes or later', 'calm exit'][step - 1]}</span>
+        </div>
+      )}
+
+      {kind === 'they_said' && (
+        <div role="radiogroup" aria-label="What they said" className="flex flex-wrap gap-1.5">
+          {OBJECTIONS.map(o => (
+            <button key={o.key} type="button" role="radio" aria-checked={objection === o.key} onClick={() => { setObjection(o.key); setEdited(null); }} className={chip(objection === o.key)}>
+              {o.label}
+            </button>
+          ))}
         </div>
       )}
 

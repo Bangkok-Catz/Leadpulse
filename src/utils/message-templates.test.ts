@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEMPLATE_KINDS, buildDraft, defaultDraftLanguage, defaultTemplateKind, hasBlanks, isDairyFreeAccount, isTradeAccount, nudgeStep, segmentPainFor } from './message-templates';
+import { OBJECTIONS, TEMPLATE_KINDS, answersObjections, buildDraft, defaultDraftLanguage, defaultTemplateKind, hasBlanks, isDairyFreeAccount, isTradeAccount, nudgeStep, segmentPainFor } from './message-templates';
 
 describe('segmentPainFor', () => {
   it('picks the pain line from the account role', () => {
@@ -169,8 +169,32 @@ describe('buildDraft', () => {
     }
   });
 
+  it('answers what they said with a question, in both languages, with nothing left to fill in', () => {
+    const say = (objection: (typeof OBJECTIONS)[number]['key'], language: 'english' | 'thai') => buildDraft({ ...base, kind: 'they_said', language, objection }).body;
+    expect(OBJECTIONS).toHaveLength(7);
+    for (const { key } of OBJECTIONS) {
+      expect(say(key, 'english').match(/\?/g)).toHaveLength(1);
+      expect(say(key, 'thai')).toMatch(/[ก-๙]/);
+      for (const language of ['english', 'thai'] as const) {
+        expect(hasBlanks(say(key, language))).toBe(false);
+        expect(say(key, language)).not.toMatch(/^(Hi|สวัสดี)/);
+      }
+    }
+    expect(say('price', 'english')).toMatch(/What do you pay per kilo now/);
+    expect(say('no_need', 'thai')).toMatch(/เพราะลูกค้ายังไม่ถามหา/);
+  });
+
+  it('keeps those answers to kitchens and butter', () => {
+    expect(answersObjections('Butter', false)).toBe(true);
+    expect(answersObjections('Both', false)).toBe(true);
+    expect(answersObjections(null, false)).toBe(true);
+    expect(answersObjections('Condensed Milk', false)).toBe(false);
+    expect(answersObjections('Butter', true)).toBe(false);
+  });
+
   it('writes every situation in Thai without English sentences', () => {
-    for (const kind of TEMPLATE_KINDS) {
+    // They said answers a chat already going, so it has no greeting.
+    for (const kind of TEMPLATE_KINDS.filter(k => k !== 'they_said')) {
       const { body } = buildDraft({ ...base, kind, language: 'thai', contactName: 'นก', application: 'ครัวซองต์', sendCount: 2 });
       expect(body.startsWith('สวัสดีครับคุณนก')).toBe(true);
       expect(body).not.toMatch(/Hi |Would |\bthe\b/);

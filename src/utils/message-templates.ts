@@ -20,12 +20,13 @@ export type TemplateKind =
   | 'nudge_test'
   | 'paid_trial'
   | 'first_order_quote'
+  | 'they_said'
   | 'check_in';
 export type DraftLanguage = 'english' | 'thai';
 
 export const TEMPLATE_KINDS: TemplateKind[] = [
   'first_approach', 'nudge', 'try_again', 'confirm_receipt', 'nudge_receipt', 'test_plan', 'nudge_plan', 'test_result', 'nudge_test',
-  'paid_trial', 'first_order_quote', 'check_in',
+  'paid_trial', 'first_order_quote', 'they_said', 'check_in',
 ];
 
 export const TEMPLATE_LABEL: Record<TemplateKind, string> = {
@@ -40,8 +41,58 @@ export const TEMPLATE_LABEL: Record<TemplateKind, string> = {
   nudge_test: 'Nudge: tested, no feedback',
   paid_trial: 'Second sample asked: paid trial',
   first_order_quote: 'Test passed: first order',
+  they_said: 'They said…',
   check_in: 'Customer check-in',
 };
+
+export type Objection = 'think' | 'price' | 'boss' | 'later' | 'info' | 'own' | 'no_need';
+
+/**
+ * What a buyer says instead of yes, and one question back that finds the real reason. Wording Pat
+ * approved on 2026-12-27. No greeting: these answer a chat that is already going.
+ */
+export const OBJECTIONS: { key: Objection; label: string; english: string; thai: string }[] = [
+  {
+    key: 'think', label: 'Think about it',
+    english: "Of course. What's the main thing to think over: how it bakes, the price, or the timing? I'll send you what helps with that.",
+    thai: 'ได้ครับ มีเรื่องไหนที่ยังไม่แน่ใจครับ ผลตอนอบ ราคา หรือจังหวะเวลา เดี๋ยวผมส่งข้อมูลเรื่องนั้นให้ครับ',
+  },
+  {
+    key: 'price', label: 'Too expensive',
+    english: "Thanks for telling me. What do you pay per kilo now, and what would you use it in? I'll work out the cost per piece so you can compare. If it isn't worth it, I'll say so.",
+    thai: 'ขอบคุณที่บอกตรง ๆ ครับ ตอนนี้ใช้อยู่กิโลละเท่าไร และจะใช้กับเมนูไหนครับ เดี๋ยวผมคิดต้นทุนต่อชิ้นให้เทียบครับ ถ้าไม่คุ้ม ผมจะบอกตรง ๆ ครับ',
+  },
+  {
+    key: 'boss', label: 'Ask the boss',
+    english: "Sure. What will the chef or owner ask first? I'll put it in one message you can forward.",
+    thai: 'ได้ครับ ปกติเชฟหรือเจ้าของจะถามเรื่องไหนก่อนครับ เดี๋ยวผมสรุปให้ในข้อความเดียว ส่งต่อได้เลยครับ',
+  },
+  {
+    key: 'later', label: 'Not now',
+    english: "No problem. What needs to happen first: a new menu, using up what you have, or something else? Give me a rough date and I'll message you then.",
+    thai: 'ไม่เป็นไรครับ ต้องรออะไรก่อนครับ เมนูใหม่ ใช้ของเดิมให้หมด หรือเรื่องอื่น บอกช่วงเวลาคร่าว ๆ ได้เลยครับ เดี๋ยวผมทักไปตอนนั้นครับ',
+  },
+  {
+    key: 'info', label: 'Send info',
+    english: 'Will do. What do you want to see first: price, ingredients or how it bakes? The overview is here: https://vgsaveur.com/pages/wholesale',
+    thai: 'ได้ครับ อยากดูเรื่องไหนก่อนครับ ราคา ส่วนผสม หรือผลตอนอบ ข้อมูลรวมอยู่ตรงนี้ครับ https://vgsaveur.com/pages/wholesale',
+  },
+  {
+    key: 'own', label: 'Have our own',
+    english: "Makes sense. What do you use now, and is there anything you'd change about it? If it already works well, there's no need to switch.",
+    thai: 'เข้าใจครับ ตอนนี้ใช้ตัวไหนอยู่ครับ มีอะไรที่อยากให้ดีขึ้นไหมครับ ถ้าใช้ดีอยู่แล้ว ไม่ต้องเปลี่ยนก็ได้ครับ',
+  },
+  {
+    key: 'no_need', label: "Don't need it",
+    english: "Understood, thanks for telling me. One question: is it that customers don't ask for it, or that you already have one you use? If you ever want to try it, just message me.",
+    thai: 'เข้าใจครับ ขอบคุณที่บอกครับ ขอถามข้อเดียวครับ เพราะลูกค้ายังไม่ถามหา หรือมีตัวที่ใช้อยู่แล้วครับ ถ้าวันไหนอยากลอง ทักผมได้เลยครับ',
+  },
+];
+
+/** The replies speak of baking with butter, so not for condensed milk or accounts that resell. */
+export function answersObjections(product: string | null | undefined, trade: boolean): boolean {
+  return !trade && /butter|both/i.test(product?.trim() || 'butter');
+}
 
 /**
  * The nudge sequence stops at four, and each stage a deal can stall at has its own four:
@@ -129,6 +180,8 @@ export interface DraftInput {
   dairyFree?: boolean;
   /** unanswered sends so far; picks which of the four nudges to draft */
   sendCount?: number;
+  /** what the buyer said, for a They said draft */
+  objection?: Objection;
 }
 
 export interface Draft {
@@ -165,6 +218,11 @@ export function buildDraft(input: DraftInput): Draft {
   const step = nudgeStep(input.sendCount);
   const trade = input.trade === true;
   const intro = `${BRAND} x ${company || BRAND}`;
+
+  if (input.kind === 'they_said') {
+    const said = OBJECTIONS.find(o => o.key === input.objection) ?? OBJECTIONS[0];
+    return { subject: intro, body: said[input.language] };
+  }
 
   if (input.language === 'thai') {
     // A space after คุณ only before a Latin-script name.
