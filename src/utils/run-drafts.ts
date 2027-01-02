@@ -7,11 +7,12 @@ import type { Company, Contact, Deal, Meeting } from '@/types/crm';
 import { getWorkflowAction } from './deal-workflow';
 import { isBuyerReplyRow, unansweredChaseCount } from './interaction-event';
 import { draftRecipient } from './lead-brief';
+import { CHAT_APPS } from './main-channel';
 import {
   buildDraft, defaultDraftLanguage, defaultTemplateKind, hasBlanks, isDairyFreeAccount, isTradeAccount, nudgeStep,
   type DraftLanguage, type TemplateKind,
 } from './message-templates';
-import { hasGoneQuiet } from './prospecting';
+import { bestRoute, hasGoneQuiet } from './prospecting';
 import type { QuestSeed } from './quests';
 
 export interface DraftStart {
@@ -25,6 +26,8 @@ export interface DraftStart {
   step: number;
   trade: boolean;
   dairyFree: boolean;
+  /** it goes to the shop's own LINE, Instagram or WhatsApp, not to a person */
+  viaShop: boolean;
 }
 
 /** Who a deal's message goes to, and what it starts as. */
@@ -44,6 +47,7 @@ export function draftStart(input: {
   const atCompany = company ? contacts.filter(c => c.company_id === company.id) : [];
   const pool = [...(person ? [person] : []), ...onDeal, ...atCompany];
   const phone = pool.find(c => c.phone?.trim())?.phone?.trim() ?? null;
+  const route = company ? bestRoute(company, [...contacts]) : null;
   return {
     person,
     email: pool.find(c => c.email?.trim())?.email?.trim() ?? null,
@@ -58,6 +62,7 @@ export function draftStart(input: {
     step: nudgeStep(sendCount),
     trade: isTradeAccount(company),
     dairyFree: isDairyFreeAccount(company),
+    viaShop: route?.kind === 'shop' && route.channel !== undefined && CHAT_APPS.includes(route.channel),
   };
 }
 
@@ -111,7 +116,7 @@ export function draftForStep(seed: QuestSeed, input: {
   }
   const { body } = buildDraft({
     kind, language: start.language, companyName: company?.name ?? deal.client ?? '', contactName: start.person?.name,
-    product: deal.product, application: start.application, trade: start.trade, dairyFree: start.dairyFree, sendCount: start.step,
+    product: deal.product, application: start.application, trade: start.trade, dairyFree: start.dairyFree, viaShop: start.viaShop, sendCount: start.step,
   });
   return { body, blanks: hasBlanks(body) ? [...new Set(body.match(BLANK) ?? [])] : [] };
 }

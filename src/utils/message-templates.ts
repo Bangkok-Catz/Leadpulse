@@ -178,6 +178,8 @@ export interface DraftInput {
   trade?: boolean;
   /** true for a kitchen that already cooks without dairy: the first message asks what it uses instead */
   dairyFree?: boolean;
+  /** true when it goes to the shop's own chat, where staff read it: the draft asks who to talk to */
+  viaShop?: boolean;
   /** unanswered sends so far; picks which of the four nudges to draft */
   sendCount?: number;
   /** what the buyer said, for a They said draft */
@@ -197,6 +199,35 @@ const PROOF: Record<DraftLanguage, string> = {
   english: "It's used at St. Regis and Le Cordon Bleu Dusit Thani.",
   thai: 'ตอนนี้มีใช้ที่ St. Regis และ Le Cordon Bleu Dusit Thani ครับ',
 };
+
+/**
+ * For a kitchen's shared LINE, Instagram or WhatsApp. Wording Pat approved on 2027-01-02: one
+ * question only, who to talk to, because a second one makes both easier to ignore. A known owner
+ * is asked for by name, never greeted, since staff read the chat first.
+ */
+function shopChatBody(input: { language: DraftLanguage; company: string; first: string | null; app?: string; again: boolean }): string {
+  const { language, company, first, app, again } = input;
+  const end = `\n\n${PROOF[language]}\n${WHOLESALE_LINK}`;
+  if (language === 'thai') {
+    const hello = `สวัสดีครับ ผมแพทจาก ${BRAND} ครับ`;
+    const who = first && `คุณ${THAI_SCRIPT.test(first) ? '' : ' '}${first}${THAI_SCRIPT.test(first) ? '' : ' '}`;
+    const before = 'ก่อนหน้านี้เคยทักมาเรื่องเนย dairy-free ครับ';
+    const blocks = '2 ก้อน ก้อนละ 500 กรัมครับ';
+    if (who) {
+      return `${hello} ${again ? `${before} ` : ''}รบกวนฝากข้อความนี้ถึง${who}ได้ไหมครับ ${again ? '' : 'เราทำเนย dairy-free ในไทย '}อยากส่งให้ลอง${app && !again ? `กับ ${app} ของทางร้าน` : ''}ฟรี ${blocks} ถ้ามีช่องทางติดต่อ${who}โดยตรง บอกผมได้เลยครับ${end}`;
+    }
+    return (again
+      ? `${hello} ${before} ผมอาจจะทักไม่ถูกคน เรื่องวัตถุดิบ ใครเป็นคนดูแลครับ ถ้าสะดวก ฝากส่งต่อข้อความนี้ได้เลยครับ ผมส่งเนยให้ลองฟรี ${blocks}`
+      : `${hello} เราทำเนย dairy-free ในไทย เห็น ${app || '[เมนู]'} ของทางร้านแล้วอยากส่งเนยให้ลองฟรี ${blocks} เรื่องวัตถุดิบ คุยในแชตนี้ได้เลยไหมครับ หรือควรคุยกับเชฟหรือเจ้าของร้านครับ`) + end;
+  }
+  const hello = `${company ? `Hi ${company} team` : 'Hi there'}, Pat from ${BRAND}.`;
+  if (first) {
+    return `${hello} ${again ? 'I messaged before about our dairy-free butter. ' : ''}Could you pass this on to Khun ${first}? ${again ? '' : 'We make dairy-free butter in Thailand, and '}I'd like to send 2 free 500 g blocks to try${app && !again ? ` in your ${app}` : ''}. If there's a better way to reach Khun ${first} directly, please let me know.${end}`;
+  }
+  return (again
+    ? `${hello} I messaged before about our dairy-free butter, but I may be asking the wrong person. Who looks after ingredients? If it's easier, just forward this to them. I'll send 2 free 500 g blocks to try.`
+    : `${hello} We make dairy-free butter in Thailand. I saw your ${app || '[menu item]'} and I'd like to send you 2 free 500 g blocks to try. Can I talk to you here about ingredients, or should I speak to the chef or owner?`) + end;
+}
 
 /** True while a draft still has a [blank] Pat must fill before sending. */
 export function hasBlanks(body: string): boolean {
@@ -222,6 +253,12 @@ export function buildDraft(input: DraftInput): Draft {
   if (input.kind === 'they_said') {
     const said = OBJECTIONS.find(o => o.key === input.objection) ?? OBJECTIONS[0];
     return { subject: intro, body: said[input.language] };
+  }
+
+  // Butter for a kitchen, through the shop's chat. Later nudges, resellers and condensed milk keep their own wording.
+  if (input.viaShop && !milk && !trade
+    && (input.kind === 'first_approach' || input.kind === 'try_again' || (input.kind === 'nudge' && step === 1))) {
+    return { subject: intro, body: shopChatBody({ language: input.language, company, first, app, again: input.kind !== 'first_approach' }) };
   }
 
   if (input.language === 'thai') {
