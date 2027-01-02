@@ -64,7 +64,7 @@ export default function MessageDraft({
 
   // Who it goes to, the situation and the language: the same start the morning message uses.
   const start = useMemo(() => draftStart({ deal, company, contacts, sendCount, quiet }), [deal, company, contacts, sendCount, quiet]);
-  const { person, email, phone, trade, dairyFree } = start;
+  const { person, email, phone, trade, dairyFree, viaShop } = start;
   const pain = useMemo(() => segmentPainFor(company), [company]);
   const [kind, setKind] = useState<TemplateKind>(start.kind);
   const [language, setLanguage] = useState<DraftLanguage>(start.language);
@@ -76,8 +76,8 @@ export default function MessageDraft({
   const [edited, setEdited] = useState<string | null>(null);
 
   const draft = useMemo(
-    () => buildDraft({ kind, language, companyName: company?.name ?? deal.client ?? '', contactName: person?.name, product: deal.product, application, trade, dairyFree, sendCount: step, objection }),
-    [kind, language, company, deal.client, deal.product, person, application, trade, dairyFree, step, objection],
+    () => buildDraft({ kind, language, companyName: company?.name ?? deal.client ?? '', contactName: person?.name, product: deal.product, application, trade, dairyFree, viaShop, sendCount: step, objection }),
+    [kind, language, company, deal.client, deal.product, person, application, trade, dairyFree, viaShop, step, objection],
   );
   const body = edited ?? draft.body;
   const title = isNudge(kind) ? `Nudge ${step} of ${NUDGE_LIMIT} sent`

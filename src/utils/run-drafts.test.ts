@@ -72,6 +72,45 @@ describe('the draft under a run step', () => {
   });
 });
 
+describe('a message to the shop\'s own chat', () => {
+  const shop = (over: Partial<Contact> = {}) => ({ id: 's-1', name: 'Test Kitchen', company_id: 'co-1', identity_quality: 'company_route', instagram: 'testkitchen', ...over }) as Contact;
+  const owner = (over: Partial<Contact> = {}) => ({ id: 'c-1', name: 'Khun May', company_id: 'co-1', job_title: 'Owner', ...over }) as Contact;
+  const end = "\n\nIt's used at St. Regis and Le Cordon Bleu Dusit Thani.\nhttps://vgsaveur.com/pages/wholesale";
+  const thaiEnd = '\n\nตอนนี้มีใช้ที่ St. Regis และ Le Cordon Bleu Dusit Thani ครับ\nhttps://vgsaveur.com/pages/wholesale';
+  const thai = company({ address: 'Bangkok' });
+
+  it('asks who to talk to, as its only question', () => {
+    expect(body(run(lead(0, null), { contacts: [shop()] }))).toBe(`Hi Test Kitchen team, Pat from VG Saveur. We make dairy-free butter in Thailand. I saw your brownies and I'd like to send you 2 free 500 g blocks to try. Can I talk to you here about ingredients, or should I speak to the chef or owner?${end}`);
+    expect(body(run(lead(0, null), { contacts: [shop()], company: thai }))).toBe(`สวัสดีครับ ผมแพทจาก VG Saveur ครับ เราทำเนย dairy-free ในไทย เห็น brownies ของทางร้านแล้วอยากส่งเนยให้ลองฟรี 2 ก้อน ก้อนละ 500 กรัมครับ เรื่องวัตถุดิบ คุยในแชตนี้ได้เลยไหมครับ หรือควรคุยกับเชฟหรือเจ้าของร้านครับ${thaiEnd}`);
+  });
+
+  it('asks who looks after ingredients when nobody answered', () => {
+    for (const seed of [lead(1, '2026-12-20'), lead(2, '2026-11-01')]) {
+      expect(body(run(seed, { contacts: [shop()] }))).toBe(`Hi Test Kitchen team, Pat from VG Saveur. I messaged before about our dairy-free butter, but I may be asking the wrong person. Who looks after ingredients? If it's easier, just forward this to them. I'll send 2 free 500 g blocks to try.${end}`);
+      expect(body(run(seed, { contacts: [shop()], company: thai }))).toBe(`สวัสดีครับ ผมแพทจาก VG Saveur ครับ ก่อนหน้านี้เคยทักมาเรื่องเนย dairy-free ครับ ผมอาจจะทักไม่ถูกคน เรื่องวัตถุดิบ ใครเป็นคนดูแลครับ ถ้าสะดวก ฝากส่งต่อข้อความนี้ได้เลยครับ ผมส่งเนยให้ลองฟรี 2 ก้อน ก้อนละ 500 กรัมครับ${thaiEnd}`);
+    }
+  });
+
+  it('asks for a known owner by name instead of greeting them', () => {
+    const contacts = [shop(), owner()];
+    expect(body(run(lead(0, null), { contacts }))).toBe(`Hi Test Kitchen team, Pat from VG Saveur. Could you pass this on to Khun May? We make dairy-free butter in Thailand, and I'd like to send 2 free 500 g blocks to try in your brownies. If there's a better way to reach Khun May directly, please let me know.${end}`);
+    expect(body(run(lead(0, null), { contacts: [shop(), owner({ name: 'คุณเมย์' })], company: thai }))).toBe(`สวัสดีครับ ผมแพทจาก VG Saveur ครับ รบกวนฝากข้อความนี้ถึงคุณเมย์ได้ไหมครับ เราทำเนย dairy-free ในไทย อยากส่งให้ลองกับ brownies ของทางร้านฟรี 2 ก้อน ก้อนละ 500 กรัมครับ ถ้ามีช่องทางติดต่อคุณเมย์โดยตรง บอกผมได้เลยครับ${thaiEnd}`);
+    // The follow-up is not the first message sent twice.
+    expect(body(run(lead(1, '2026-12-20'), { contacts }))).toBe(`Hi Test Kitchen team, Pat from VG Saveur. I messaged before about our dairy-free butter. Could you pass this on to Khun May? I'd like to send 2 free 500 g blocks to try. If there's a better way to reach Khun May directly, please let me know.${end}`);
+    expect(body(run(lead(1, '2026-12-20'), { contacts, company: thai }))).toBe(`สวัสดีครับ ผมแพทจาก VG Saveur ครับ ก่อนหน้านี้เคยทักมาเรื่องเนย dairy-free ครับ รบกวนฝากข้อความนี้ถึงคุณ May ได้ไหมครับ อยากส่งให้ลองฟรี 2 ก้อน ก้อนละ 500 กรัมครับ ถ้ามีช่องทางติดต่อคุณ May โดยตรง บอกผมได้เลยครับ${thaiEnd}`);
+  });
+
+  it('keeps the other wording for an owner, an inbox, a reseller, condensed milk and later nudges', () => {
+    const asks = /pass this on|Who looks after ingredients|talk to you here/;
+    expect(body(run(lead(0, null), { contacts: [shop(), owner({ line: 'may.line' })] }))).toMatch(/^Hi May, Pat from/);
+    expect(body(run(lead(0, null), { contacts: [shop({ instagram: null, email: 'info@test.example' })] }))).not.toMatch(asks);
+    expect(body(run(lead(0, null), { contacts: [shop()], company: company({ industry: 'Importer and distributor' }) }))).not.toMatch(asks);
+    expect(body(run(lead(0, null, deal({ product: 'Condensed Milk' })), { contacts: [shop()] }))).not.toMatch(asks);
+    expect(body(run(lead(3, '2026-12-20'), { contacts: [shop()] }))).toContain('is it timing, price');
+    expect(body(run(lead(4, '2026-12-20'), { contacts: [shop()] }))).toContain("I'll leave the");
+  });
+});
+
 describe('the morning message with drafts', () => {
   const message = (drafts: Map<string, RunDraft>, run: QuestSeed[]) => buildDailyDigest({
     queue: { needsReview: [], overdue: [], dueThisWeek: [], checkIns: [], needsDate: [] }, waiting: [], today: TODAY, appUrl: 'https://lp.example',
